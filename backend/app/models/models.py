@@ -1,0 +1,50 @@
+from datetime import datetime, timezone
+from enum import Enum
+from sqlalchemy import String, Text, DateTime, ForeignKey, Enum as SQLAEnum
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from ..database import Base
+
+def now_utc():
+    return datetime.now(timezone.utc)
+
+class TaskStatus(str, Enum):
+    TODO = "Todo"
+    IN_PROGRESS = "In Progress"
+    COMPLETED = "Completed"
+
+class Priority(str, Enum):
+    LOW = "Low"
+    MEDIUM = "Medium"
+    HIGH = "High"
+
+class Employee(Base):
+    __tablename__ = "employees"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    email: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
+    tasks: Mapped[list["Task"]] = relationship(back_populates="assignee")
+
+class Project(Base):
+    __tablename__ = "projects"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(160), index=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    tasks: Mapped[list["Task"]] = relationship(
+        back_populates="project", cascade="all, delete-orphan"
+    )
+
+class Task(Base):
+    __tablename__ = "tasks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(200), index=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[TaskStatus] = mapped_column(SQLAEnum(TaskStatus), default=TaskStatus.TODO)
+    priority: Mapped[Priority] = mapped_column(SQLAEnum(Priority), default=Priority.MEDIUM)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    employee_id: Mapped[int | None] = mapped_column(
+        ForeignKey("employees.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    project: Mapped[Project] = relationship(back_populates="tasks")
+    assignee: Mapped[Employee | None] = relationship(back_populates="tasks")
