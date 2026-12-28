@@ -1,12 +1,14 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .database import Base, engine
-from .routers import projects, tasks, employees, dashboard
+from .auth import create_first_admin, require_admin
+from .routers import projects, tasks, employees, dashboard, auth
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    create_first_admin()
     yield
 
 app = FastAPI(
@@ -24,10 +26,12 @@ app.add_middleware(
     allow_headers=["*"]
 )
 
-app.include_router(projects.router)
+admin_only = [Depends(require_admin)]
+app.include_router(auth.router)
+app.include_router(projects.router, dependencies=admin_only)
 app.include_router(tasks.router)
-app.include_router(employees.router)
-app.include_router(dashboard.router)
+app.include_router(employees.router, dependencies=admin_only)
+app.include_router(dashboard.router, dependencies=admin_only)
 
 @app.get("/api/health", tags=["Health"])
 def health_check():

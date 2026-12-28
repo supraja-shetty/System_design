@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { api } from './services/api';
+import EmployeeLogins from './EmployeeLogins';
+import { api, getToken, setToken } from './services/api';
 
 const EMPTY_PROJECT = { name: '', description: '' };
 const EMPTY_EMPLOYEE = { name: '', email: '' };
@@ -8,7 +9,7 @@ const EMPTY_TASK = {
   status: 'Todo', priority: 'Medium'
 };
 
-export default function App() {
+function DashboardApp({ onLogout, user }) {
   const [page, setPage] = useState('Dashboard');
   const [dashboard, setDashboard] = useState({});
   const [projects, setProjects] = useState([]);
@@ -27,7 +28,27 @@ export default function App() {
   const [activeSlice, setActiveSlice] = useState(null);
   const [profileId, setProfileId] = useState(null);
   const [teamSearch, setTeamSearch] = useState('');
+  const [projectSearch, setProjectSearch] = useState('');
   const [taskView, setTaskView] = useState('Board');
+  const [theme, setTheme] = useState(() => {
+    try { return localStorage.getItem('theme') || 'light'; } catch { return 'light'; }
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem('theme', theme); } catch { /* storage is blocked */ }
+  }, [theme]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(''), 3000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  useEffect(() => {
+    if (!error) return;
+    const timer = setTimeout(() => setError(''), 8000);
+    return () => clearTimeout(timer);
+  }, [error]);
 
   async function loadBase() {
     try {
@@ -170,6 +191,13 @@ export default function App() {
     const done = projectTasks.filter(task => task.status === 'Completed').length;
     return { ...project, taskCount: projectTasks.length, done, progress: projectTasks.length ? Math.round(done / projectTasks.length * 100) : 0 };
   }).sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 6);
+  const projectCards = projects.map(project => {
+    const related = allTasks.filter(task => Number(task.project_id) === Number(project.id));
+    const done = related.filter(task => task.status === 'Completed').length;
+    const active = related.filter(task => task.status === 'In Progress').length;
+    return { ...project, taskCount: related.length, done, active, progress: related.length ? Math.round(done / related.length * 100) : 0 };
+  }).filter(project => `${project.name} ${project.description || ''}`.toLowerCase().includes(projectSearch.trim().toLowerCase()));
+  const projectTaskCount = allTasks.length;
   const employeeDistribution = dashboard.employee_distribution || [];
   const maxEmployeeTasks = Math.max(
     1, ...employeeDistribution.map(item => Number(item.tasks || 0))
@@ -246,6 +274,7 @@ export default function App() {
       </aside>
 
       <main className="content">
+                <button className="logout-button" onClick={onLogout}>Log out</button>
         <header>
           <div>
             <span>WORKSPACE / {page.toUpperCase()}</span>
@@ -256,11 +285,18 @@ export default function App() {
                 : `Manage your workspace ${page.toLowerCase()}.`}
             </p>
           </div>
-          <div className="profile-chip"><span>TM</span><div><b>Team Manager</b><small>Workspace</small></div></div>
+          <div className="header-actions">
+          <button className="theme-toggle" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
+            {theme === 'dark' ? '☀️ Light' : '🌙 Dark'}
+          </button>
+          <div className="profile-chip"><span>{(user?.username || 'A').charAt(0).toUpperCase()}</span><div><b>{user?.username || 'Admin'}</b><small>Administrator</small></div></div>
+          </div>
         </header>
 
-        {notice && <div className="notice">{notice}<button onClick={() => setNotice('')}>×</button></div>}
-        {error && <div className="error">{error}<button onClick={() => setError('')}>×</button></div>}
+        <div className="toasts">
+          {notice && <div className="toast notice" role="status"><span>✅ {notice}</span><button aria-label="Close message" onClick={() => setNotice('')}>×</button><i /></div>}
+          {error && <div className="toast error" role="alert"><span>⚠️ {error}</span><button aria-label="Close message" onClick={() => setError('')}>×</button><i /></div>}
+        </div>
 
         {page === 'Dashboard' && (
           <section className="dashboard-page">
@@ -394,34 +430,69 @@ export default function App() {
         )}
 
         {page === 'Projects' && (
-          <section className="two-col">
-            <Panel title="Create project">
-              <form onSubmit={submitProject}>
+          <section className="workspace-page projects-page">
+            <div className="workspace-hero project-hero">
+              <div><span className="eyebrow">WORKSPACE / PROJECTS</span><h2>Build something great.</h2><p>Organise your work, monitor delivery and keep every project moving.</p></div>
+              <button className="primary" onClick={() => document.getElementById('project-create-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>＋ Create project</button>
+            </div>
+            <div className="workspace-stats project-stats">
+              <button className="workspace-stat stat-blue" onClick={() => setProjectSearch('')}><span>All projects</span><strong>{projects.length}</strong><small>Across your workspace</small></button>
+              <button className="workspace-stat stat-purple" onClick={() => setProjectSearch('')}><span>Tasks planned</span><strong>{projectTaskCount}</strong><small>Across all projects</small></button>
+              <button className="workspace-stat stat-green" onClick={() => showTasks('Completed')}><span>Tasks completed</span><strong>{completed}</strong><small>{completionRate}% overall completion</small></button>
+              <button className="workspace-stat stat-orange" onClick={() => showTasks('In Progress')}><span>In progress</span><strong>{inProgress}</strong><small>Tasks currently active</small></button>
+            </div>
+            <nav className="workspace-tabs" aria-label="Project navigation">
+              <button className="active" onClick={() => setProjectSearch('')}>▦ Overview</button>
+              <button onClick={() => setPage('Tasks')}>✓ Tasks</button>
+              <button onClick={() => setPage('Employees')}>♙ Team</button>
+              <span>Manage your project portfolio</span>
+            </nav>
+            <div className="project-toolbar"><div><h2>Your projects</h2><p>{projectCards.length} project{projectCards.length === 1 ? '' : 's'} shown</p></div><input aria-label="Search projects" placeholder="⌕ Search projects..." value={projectSearch} onChange={e => setProjectSearch(e.target.value)} /></div>
+            <div className="project-card-grid">
+              {projectCards.map(project => (
+                <article className="project-dashboard-card" key={project.id}>
+                  <div className="project-card-top"><span className="project-symbol">▣</span><span className="project-tag">PROJECT</span></div>
+                  <h3>{project.name}</h3><p>{project.description || 'No project description has been added yet.'}</p>
+                  <div className="project-card-metrics"><span><b>{project.taskCount}</b> Tasks</span><span><b>{project.done}</b> Completed</span><span><b>{project.active}</b> Active</span></div>
+                  <div className="project-card-progress"><div><span>Completion</span><b>{project.progress}%</b></div><div className="progress-track"><i style={{ width: `${project.progress}%` }} /></div></div>
+                  <div className="project-card-actions"><button className="project-open" onClick={() => showProjectTasks(project.id)}>View tasks →</button><button title="Edit project" onClick={() => editProject(project)}>✎</button><button className="project-delete" title="Delete project" onClick={() => removeProject(project.id)}>⌫</button></div>
+                </article>
+              ))}
+              {!projectCards.length && <div className="project-empty"><span>▣</span><b>{projects.length ? 'No matching projects' : 'Your workspace starts here'}</b><p>{projects.length ? 'Try another project name.' : 'Create your first project to start organising tasks.'}</p></div>}
+            </div>
+            <div className="two-col project-create-row">
+            <Panel title="Create project" subtitle="Add a new project to your workspace">
+              <form id="project-create-form" onSubmit={submitProject}>
                 <Field label="Project name"><input required maxLength="160" value={projectForm.name} onChange={e => setProjectForm({ ...projectForm, name: e.target.value })} /></Field>
                 <Field label="Description"><textarea value={projectForm.description} onChange={e => setProjectForm({ ...projectForm, description: e.target.value })} /></Field>
                 <button className="primary">Create project</button>
               </form>
             </Panel>
-            <Panel title={`Projects (${projects.length})`}>
-              {!projects.length ? <Empty /> : projects.map(project => (
-                <div className="project" key={project.id}>
-                  <Ring value={allTasks.length ? Math.round(allTasks.filter(t => Number(t.project_id) === Number(project.id) && t.status === 'Completed').length / Math.max(1, allTasks.filter(t => Number(t.project_id) === Number(project.id)).length) * 100) : 0} />
-                  <div className="project-info"><b>{project.name}</b><p>{project.description || 'No description'}</p><small>{new Date(project.created_at).toLocaleDateString()}</small></div>
-                  <div className="actions">
-                    <button onClick={() => showProjectTasks(project.id)}>Tasks</button>
-                    <button onClick={() => editProject(project)}>Edit</button>
-                    <button className="danger" onClick={() => removeProject(project.id)}>Delete</button>
-                  </div>
-                </div>
-              ))}
-            </Panel>
+            </div>
           </section>
         )}
 
         {page === 'Tasks' && (
-          <section>
-            <Panel title="Create task">
-              <form className="task-form" onSubmit={submitTask}>
+          <section className="workspace-page tasks-page">
+            <div className="workspace-hero task-hero">
+              <div><span className="eyebrow">WORKSPACE / TASKS</span><h2>Make progress, one task at a time.</h2><p>Plan, assign and track your team's work from one place.</p></div>
+              <button className="primary" onClick={() => document.getElementById('task-create-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>＋ Add new task</button>
+            </div>
+            <div className="workspace-stats task-stats">
+              <button className="workspace-stat stat-blue" onClick={() => setFilters(f => ({ ...f, status: '', project_id: '', employee_id: '' }))}><span>Total tasks</span><strong>{totalTasks}</strong><small>All tasks in workspace</small></button>
+              <button className="workspace-stat stat-orange" onClick={() => setFilters(f => ({ ...f, status: 'Todo' }))}><span>To do</span><strong>{pending}</strong><small>Waiting to be started</small></button>
+              <button className="workspace-stat stat-purple" onClick={() => setFilters(f => ({ ...f, status: 'In Progress' }))}><span>In progress</span><strong>{inProgress}</strong><small>Currently being worked on</small></button>
+              <button className="workspace-stat stat-green" onClick={() => setFilters(f => ({ ...f, status: 'Completed' }))}><span>Completed</span><strong>{completed}</strong><small>Successfully finished</small></button>
+            </div>
+            <nav className="workspace-tabs" aria-label="Task navigation">
+              <button className={!filters.status ? 'active' : ''} onClick={() => setFilters(f => ({ ...f, status: '' }))}>☷ All tasks</button>
+              <button className={filters.status === 'Todo' ? 'active' : ''} onClick={() => setFilters(f => ({ ...f, status: 'Todo' }))}>◷ To do</button>
+              <button className={filters.status === 'In Progress' ? 'active' : ''} onClick={() => setFilters(f => ({ ...f, status: 'In Progress' }))}>↗ In progress</button>
+              <button className={filters.status === 'Completed' ? 'active' : ''} onClick={() => setFilters(f => ({ ...f, status: 'Completed' }))}>✓ Completed</button>
+              <span>Switch views and update task progress</span>
+            </nav>
+            <Panel title="Create task" subtitle="Add a task and assign it to a project or employee">
+              <form id="task-create-form" className="task-form" onSubmit={submitTask}>
                 <Field label="Task title"><input required value={taskForm.title} onChange={e => setTaskForm({ ...taskForm, title: e.target.value })} /></Field>
                 <Field label="Project"><select required value={taskForm.project_id} onChange={e => setTaskForm({ ...taskForm, project_id: e.target.value })}><option value="">Choose project</option>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
                 <Field label="Assign employee"><select value={taskForm.employee_id} onChange={e => setTaskForm({ ...taskForm, employee_id: e.target.value })}><option value="">Unassigned</option>{employees.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
@@ -444,6 +515,7 @@ export default function App() {
                 {['Board', 'Table'].map(view => (
                   <button key={view} className={taskView === view ? 'on' : ''} onClick={() => setTaskView(view)}>{view}</button>
                 ))}
+                <button onClick={() => exportTasksCsv(tasks, employees)} disabled={!tasks.length}>⬇ Export CSV</button>
                 {taskView === 'Board' && <small>Drag a card to another column to change its status</small>}
               </div>
               {taskView === 'Board'
@@ -501,6 +573,7 @@ export default function App() {
         {profile && (
           <ProfileDrawer person={profile} onClose={() => setProfileId(null)} onUpdate={updateTask} onViewTasks={() => showEmployeeTasks(profile.id)} />
         )}
+                {page === 'Employees' && <EmployeeLogins employees={employees} />}
       </main>
     </div>
   );
@@ -573,6 +646,32 @@ function TaskTable({ tasks, employees, onUpdate, onDelete }) {
 }
 
 const STATUSES = ['Todo', 'In Progress', 'Completed'];
+function csvCell(value) {
+  let text = String(value ?? '');
+  // Stops Excel from running user-typed text as a formula
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+function exportTasksCsv(tasks, employees) {
+  const header = ['Task', 'Description', 'Project', 'Employee', 'Priority', 'Status', 'Created'];
+  const rows = tasks.map(task => [
+    task.title,
+    task.description,
+    task.project_name,
+    employees.find(x => Number(x.id) === Number(task.employee_id))?.name || 'Unassigned',
+    task.priority,
+    task.status,
+    new Date(task.created_at).toLocaleDateString()
+  ]);
+  const csv = [header, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
+  // The leading BOM lets Excel read non-English characters correctly
+  const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'tasks.csv';
+  link.click();
+  URL.revokeObjectURL(url);
+}
 function hueFor(name) {
   return [...name].reduce((total, letter) => total + letter.charCodeAt(0) * 37, 0) % 360;
 }
@@ -645,6 +744,317 @@ function TaskBoard({ tasks, employees, onUpdate, onDelete }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+// Authentication wrapper: checks the saved session before showing the application.
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+
+    async function checkSession() {
+      const token = getToken();
+      if (!token) {
+        if (active) setAuthLoading(false);
+        return;
+      }
+
+      try {
+        const data = await api.me();
+        if (active) setUser(data.user || data.profile || data);
+      } catch {
+        setToken(null);
+        if (active) setUser(null);
+      } finally {
+        if (active) setAuthLoading(false);
+      }
+    }
+
+    checkSession();
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    function handleExpiredSession() {
+      setUser(null);
+      setToken(null);
+    }
+    window.addEventListener('auth-logout', handleExpiredSession);
+    return () => window.removeEventListener('auth-logout', handleExpiredSession);
+  }, []);
+
+  async function handleLogin(credentials) {
+    const data = await api.login(credentials);
+    if (!data.token) throw new Error('Login response did not contain a session token.');
+    setToken(data.token);
+    setUser(data.user || data.profile || data);
+  }
+
+  async function handleLogout() {
+    try {
+      await api.logout();
+    } catch {
+      // Clear the local session even if the server session has already expired.
+    }
+    setToken(null);
+    setUser(null);
+  }
+
+  if (authLoading) {
+    return <div className="auth-loading">Checking login...</div>;
+  }
+
+  if (!user) {
+    return <Login onLogin={handleLogin} />;
+  }
+
+  if (String(user.role || '').toLowerCase() === 'employee') {
+    return <EmployeeDashboard user={user} onLogout={handleLogout} />;
+  }
+
+  return <DashboardApp user={user} onLogout={handleLogout} />;
+}
+
+function Login({ onLogin }) {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [role, setRole] = useState('admin');
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  async function submit(e) {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+    try {
+      await onLogin({ username: username.trim(), password, role });
+    } catch (err) {
+      setError(err.message || 'Unable to log in.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="login-page">
+      <nav className="login-navbar">
+        <a className="login-nav-brand" href="/" aria-label="WorkBoard home">
+          <span className="login-brand-mark">W</span>
+          <span>WorkBoard</span>
+        </a>
+        <span className="login-nav-note">Project &amp; Task Management</span>
+      </nav>
+
+      <main className="login-main">
+        <section className="login-welcome">
+          <span className="login-eyebrow">WELCOME TO YOUR WORKSPACE</span>
+          <h1>Plan work.<br />Track progress.</h1>
+          <p>Keep projects organised, manage tasks and stay connected with your team — all in one place.</p>
+          <div className="login-feature-cards">
+            <article className="login-feature-card">
+              <span className="login-feature-icon">▣</span>
+              <div><strong>Projects</strong><small>Keep work organised</small></div>
+            </article>
+            <article className="login-feature-card">
+              <span className="login-feature-icon">✓</span>
+              <div><strong>Tasks</strong><small>Track every activity</small></div>
+            </article>
+            <article className="login-feature-card">
+              <span className="login-feature-icon">♙</span>
+              <div><strong>Team</strong><small>Work better together</small></div>
+            </article>
+          </div>
+        </section>
+
+        <form className="login-card" onSubmit={submit}>
+          <div className="login-card-heading">
+            <h2>Sign in</h2>
+            <p>Enter your account details to continue.</p>
+          </div>
+
+          <label htmlFor="login-role">Login as</label>
+          <div className="role-switch" role="group" aria-label="Choose login role">
+            <button type="button" className={role === 'admin' ? 'on' : ''} aria-pressed={role === 'admin'} onClick={() => setRole('admin')}>Admin</button>
+            <button type="button" className={role === 'employee' ? 'on' : ''} aria-pressed={role === 'employee'} onClick={() => setRole('employee')}>Employee</button>
+          </div>
+
+          <label htmlFor="login-username">Username</label>
+          <input
+            id="login-username"
+            autoComplete="username"
+            required
+            value={username}
+            onChange={e => setUsername(e.target.value)}
+            placeholder="Enter your username"
+          />
+
+          <label htmlFor="login-password">Password</label>
+          <div className="login-password-wrap">
+            <input
+              id="login-password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={e => setPassword(e.target.value)}
+              placeholder="Enter your password"
+            />
+            <button type="button" className="login-show-password" onClick={() => setShowPassword(value => !value)}>
+              {showPassword ? 'Hide' : 'Show'}
+            </button>
+          </div>
+
+          {error && <p className="login-error" role="alert">{error}</p>}
+          <button className="primary login-submit" type="submit" disabled={loading || !username.trim() || !password}>
+            {loading ? 'Signing in…' : `Sign in as ${role === 'admin' ? 'Admin' : 'Employee'}`}
+          </button>
+          <p className="login-help">Use the username and password provided by your administrator.</p>
+        </form>
+      </main>
+
+      <footer className="login-footer">© {new Date().getFullYear()} WorkBoard · Simple work management</footer>
+    </div>
+  );
+}
+
+function EmployeeDashboard({ user, onLogout }) {
+  const [tasks, setTasks] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [search, setSearch] = useState('');
+  const [activeFilter, setActiveFilter] = useState('All');
+  const [expandedTask, setExpandedTask] = useState(null);
+
+  async function loadMyTasks(showRefresh = false) {
+    setError('');
+    if (showRefresh) setRefreshing(true);
+    else setLoading(true);
+    try {
+      const records = await api.tasks({});
+      setTasks(Array.isArray(records) ? records : []);
+    } catch (err) {
+      setError(err.message || 'Could not load your tasks.');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }
+
+  useEffect(() => { loadMyTasks(); }, []);
+
+  async function changeStatus(taskId, status) {
+    setError('');
+    setNotice('');
+    try {
+      await api.updateTask(taskId, { status });
+      setTasks(current => current.map(task => task.id === taskId ? { ...task, status } : task));
+      setNotice('Task status updated successfully.');
+    } catch (err) {
+      setError(err.message || 'Could not update the task.');
+    }
+  }
+
+  const completed = tasks.filter(task => task.status === 'Completed').length;
+  const inProgress = tasks.filter(task => task.status === 'In Progress').length;
+  const pending = tasks.filter(task => task.status === 'Todo').length;
+  const progress = tasks.length ? Math.round((completed / tasks.length) * 100) : 0;
+  const filters = [
+    { label: 'All', count: tasks.length },
+    { label: 'Todo', title: 'To Do', count: pending },
+    { label: 'In Progress', count: inProgress },
+    { label: 'Completed', count: completed }
+  ];
+  const visibleTasks = tasks.filter(task => {
+    const matchesFilter = activeFilter === 'All' || task.status === activeFilter;
+    const term = search.trim().toLowerCase();
+    const matchesSearch = !term || [task.title, task.description, task.project_name, task.priority]
+      .some(value => String(value || '').toLowerCase().includes(term));
+    return matchesFilter && matchesSearch;
+  });
+
+  return (
+    <div className="employee-page">
+      <header className="employee-header">
+        <div>
+          <div className="employee-brand"><span>W</span> WorkBoard</div>
+          <p>Employee workspace</p>
+        </div>
+        <div className="employee-header-right">
+          <div className="employee-user-chip"><span className="employee-avatar">{(user.name || user.username || 'E').charAt(0).toUpperCase()}</span><span><small>Signed in as</small><b>{user.name || user.username}</b></span></div>
+          <button className="employee-logout" onClick={onLogout}>Log out <span>↗</span></button>
+        </div>
+      </header>
+
+      <main className="employee-main">
+        <section className="employee-welcome-row">
+          <div>
+            <span className="employee-eyebrow">YOUR WORKSPACE</span>
+            <h1>Good to see you, {user.name || user.username} <span>👋</span></h1>
+            <p className="employee-intro">Here’s your task overview. Stay focused and keep your work moving.</p>
+          </div>
+          <button className="employee-refresh" onClick={() => loadMyTasks(true)} disabled={refreshing || loading}>
+            <span className={refreshing ? 'employee-spin' : ''}>↻</span> {refreshing ? 'Refreshing...' : 'Refresh tasks'}
+          </button>
+        </section>
+
+        <section className="employee-stats" aria-label="Task summary">
+          <div className="employee-stat-card stat-total"><span className="employee-stat-icon">▤</span><span className="employee-stat-label">Total tasks</span><strong>{tasks.length}</strong><small>Assigned to you</small></div>
+          <div className="employee-stat-card stat-pending"><span className="employee-stat-icon">◷</span><span className="employee-stat-label">To do</span><strong>{pending}</strong><small>Waiting to start</small></div>
+          <div className="employee-stat-card stat-progress"><span className="employee-stat-icon">↗</span><span className="employee-stat-label">In progress</span><strong>{inProgress}</strong><small>Currently working on</small></div>
+          <div className="employee-stat-card stat-completed"><span className="employee-stat-icon">✓</span><span className="employee-stat-label">Completed</span><strong>{completed}</strong><small>Successfully finished</small></div>
+        </section>
+
+        <section className="employee-progress-panel">
+          <div className="employee-progress-copy"><div><b>Your overall progress</b><p>Keep going — every completed task counts.</p></div><strong>{progress}%</strong></div>
+          <div className="employee-progress-track"><span style={{ width: `${progress}%` }} /></div>
+          <div className="employee-progress-foot"><span>{completed} of {tasks.length} tasks completed</span><span>{tasks.length - completed} remaining</span></div>
+        </section>
+
+        {notice && <p className="employee-notice" role="status">✓ {notice}</p>}
+        {error && <p className="employee-error" role="alert">{error}</p>}
+
+        <section className="employee-tasks-section">
+          <div className="employee-tasks-heading"><div><h2>My tasks</h2><p>Review your assignments and update their progress.</p></div><span className="employee-task-count">{visibleTasks.length} shown</span></div>
+          <div className="employee-task-toolbar">
+            <div className="employee-filter-tabs" role="tablist" aria-label="Filter tasks">
+              {filters.map(filter => <button key={filter.label} type="button" role="tab" aria-selected={activeFilter === filter.label} className={activeFilter === filter.label ? 'active' : ''} onClick={() => setActiveFilter(filter.label)}>{filter.title || filter.label}<span>{filter.count}</span></button>)}
+            </div>
+            <label className="employee-search"><span>⌕</span><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search your tasks..." aria-label="Search your tasks" />{search && <button type="button" onClick={() => setSearch('')} aria-label="Clear search">×</button>}</label>
+          </div>
+
+          {loading ? <div className="employee-loading"><span className="employee-loader" />Loading your tasks...</div> : !visibleTasks.length ? (
+            <div className="employee-empty"><span>{tasks.length ? '⌕' : '✓'}</span><h3>{tasks.length ? 'No matching tasks' : 'You’re all caught up!'}</h3><p>{tasks.length ? 'Try another filter or search term.' : 'There are no tasks assigned to you right now. New assignments will appear here.'}</p>{(search || activeFilter !== 'All') && <button onClick={() => { setSearch(''); setActiveFilter('All'); }}>Clear filters</button>}</div>
+          ) : (
+            <div className="employee-task-list">
+              {visibleTasks.map(task => (
+                <article className={`employee-task-card ${task.status === 'Completed' ? 'is-completed' : ''}`} key={task.id}>
+                  <div className="employee-task-card-top">
+                    <div className="employee-task-info">
+                      <div className="employee-task-tags"><span className={`priority ${(task.priority || 'medium').toLowerCase()}`}>{task.priority || 'Medium'} priority</span><span className={`employee-status-pill ${task.status === 'Completed' ? 'done' : task.status === 'In Progress' ? 'working' : 'todo'}`}>{task.status === 'Todo' ? 'To Do' : task.status}</span></div>
+                      <h3>{task.title}</h3>
+                      <p>{task.description || 'No description provided.'}</p>
+                      <small><span>▣</span> {task.project_name || 'No project specified'}</small>
+                    </div>
+                    <div className="employee-task-actions">
+                      <label className="employee-status-field"><span>Update status</span><select value={task.status} onChange={e => changeStatus(task.id, e.target.value)}><option value="Todo">To Do</option><option value="In Progress">In Progress</option><option value="Completed">Completed</option></select></label>
+                      <button className="employee-details-toggle" type="button" onClick={() => setExpandedTask(expandedTask === task.id ? null : task.id)}>{expandedTask === task.id ? 'Hide details' : 'View details'} <span>{expandedTask === task.id ? '⌃' : '⌄'}</span></button>
+                    </div>
+                  </div>
+                  {expandedTask === task.id && <div className="employee-task-details"><div><small>TASK ID</small><b>#{task.id}</b></div><div><small>PROJECT</small><b>{task.project_name || 'Not specified'}</b></div><div><small>PRIORITY</small><b>{task.priority || 'Medium'}</b></div><div><small>CURRENT STATUS</small><b>{task.status === 'Todo' ? 'To Do' : task.status}</b></div></div>}
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+        <footer className="employee-footer">WorkBoard <span>·</span> Your work, organized.</footer>
+      </main>
     </div>
   );
 }

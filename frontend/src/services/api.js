@@ -1,28 +1,110 @@
+
 const BASE_URL = '/api';
+const TOKEN_KEY = 'auth_token';
+
+export const getToken = () => sessionStorage.getItem(TOKEN_KEY);
+
+export const setToken = (token) => {
+  if (token) {
+    sessionStorage.setItem(TOKEN_KEY, token);
+  } else {
+    sessionStorage.removeItem(TOKEN_KEY);
+  }
+};
 
 async function apiRequest(path, options = {}) {
+  const token = getToken();
+
   const response = await fetch(`${BASE_URL}${path}`, {
     ...options,
-    headers: { 'Content-Type': 'application/json', ...options.headers }
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers
+    }
   });
+
+  if (response.status === 401 && token && path !== '/auth/login') {
+    setToken(null);
+    window.dispatchEvent(new Event('auth-logout'));
+  }
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
     throw new Error(error.detail || `Request failed (${response.status})`);
   }
+
   return response.status === 204 ? null : response.json();
 }
 
 export const api = {
+  login: (data) =>
+    apiRequest('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+
+  me: () => apiRequest('/auth/me'),
+
+  logout: () =>
+    apiRequest('/auth/logout', { method: 'POST' }),
+
+  employeeLogins: () =>
+    apiRequest('/auth/employee-logins'),
+
+  saveEmployeeLogin: (id, data) =>
+    apiRequest(`/auth/employee-logins/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    }),
+
+  removeEmployeeLogin: (id) =>
+    apiRequest(`/auth/employee-logins/${id}`, {
+      method: 'DELETE'
+    }),
+
   dashboard: () => apiRequest('/dashboard'),
+
   projects: () => apiRequest('/projects'),
-  createProject: (data) => apiRequest('/projects', { method: 'POST', body: JSON.stringify(data) }),
-  updateProject: (id, data) => apiRequest(`/projects/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
-  deleteProject: (id) => apiRequest(`/projects/${id}`, { method: 'DELETE' }),
+
+  createProject: (data) =>
+    apiRequest('/projects', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+
+  updateProject: (id, data) =>
+    apiRequest(`/projects/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    }),
+
+  deleteProject: (id) =>
+    apiRequest(`/projects/${id}`, { method: 'DELETE' }),
+
   employees: () => apiRequest('/employees'),
-  createEmployee: (data) => apiRequest('/employees', { method: 'POST', body: JSON.stringify(data) }),
-  tasks: (params = {}) => apiRequest(`/tasks?${new URLSearchParams(params)}`),
-  createTask: (data) => apiRequest('/tasks', { method: 'POST', body: JSON.stringify(data) }),
-  updateTask: (id, data) => apiRequest(`/tasks/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
-  deleteTask: (id) => apiRequest(`/tasks/${id}`, { method: 'DELETE' })
+
+  createEmployee: (data) =>
+    apiRequest('/employees', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+
+  tasks: (params = {}) =>
+    apiRequest(`/tasks?${new URLSearchParams(params)}`),
+
+  createTask: (data) =>
+    apiRequest('/tasks', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+
+  updateTask: (id, data) =>
+    apiRequest(`/tasks/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    }),
+
+  deleteTask: (id) =>
+    apiRequest(`/tasks/${id}`, { method: 'DELETE' })
 };
