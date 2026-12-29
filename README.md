@@ -9,7 +9,7 @@ A full-stack Project & Task Management application that helps teams organise pro
 | Programming Language | Python |
 | Backend | FastAPI |
 | Frontend | React + Vite |
-| Database (Local) | SQLite |
+| Database (Local) | SQLAlchemy |
 | Database (Docker) | PostgreSQL |
 | ORM | SQLAlchemy |
 | API Documentation | Swagger UI |
