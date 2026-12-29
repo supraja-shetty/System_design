@@ -53,62 +53,81 @@ A full-stack Project & Task Management application that helps teams organise pro
 - Task status distribution.
 - Employee task distribution.
 
-Backend
+## Project Folder Structure
 
-The backend is developed using Python and FastAPI. It handles business logic, API requests, authentication, data validation and database operations.
+```text
+project-management-system/
+│
+├── backend/                       # Backend application
+│   │
+│   ├── app/                       # Main backend source code
+│   │   ├── main.py                # Starts the FastAPI application
+│   │   ├── database.py            # Handles database connection
+│   │   │
+│   │   ├── models/                # Defines database tables
+│   │   │
+│   │   ├── schemas/               # Validates API request and response data
+│   │   │
+│   │   └── routers/               # Contains API endpoints
+│   │       ├── projects.py        # Manages project operations
+│   │       ├── tasks.py           # Manages task operations
+│   │       ├── employees.py       # Manages employee operations
+│   │       └── dashboard.py       # Provides dashboard information
+│   │
+│   ├── tests/                     # Contains automated test cases
+│   ├── requirements.txt           # Lists Python dependencies
+│   └── Dockerfile                 # Builds the backend Docker image
+│
+├── frontend/                      # Frontend application
+│   │
+│   ├── src/                       # React source code
+│   │   ├── services/              # Handles API communication
+│   │   ├── App.jsx                # Main application component
+│   │   ├── main.jsx               # Entry point of React application
+│   │   └── style.css              # Contains application styles
+│   │
+│   ├── Dockerfile                 # Builds the frontend Docker image
+│   ├── nginx.conf                 # Configures the Nginx web server
+│   └── package.json               # Lists frontend dependencies and scripts
+│
+├── docker-compose.yml             # Runs frontend, backend and database services
+├── .env.example                   # Sample environment configuration
+├── .gitignore                     # Specifies files ignored by Git
+└── README.md                      # Project documentation
+```
 
-backend/app/main.py – Entry point of the FastAPI application. Initializes the application and registers the API routers.
+### Folder and File Descriptions
 
-backend/app/database.py – Manages database connectivity and SQLAlchemy database sessions.
+**Backend**
+- `app/` – Contains the main backend application code.
+- `main.py` – Initializes the FastAPI application and registers routers.
+- `database.py` – Establishes and manages database connections.
+- `models/` – Defines the database tables and their relationships.
+- `schemas/` – Validates incoming data and structures API responses.
+- `routers/` – Organizes API endpoints based on application functionality.
+- `projects.py` – Handles creating, viewing, updating and deleting projects.
+- `tasks.py` – Handles creating, assigning, viewing and updating tasks.
+- `employees.py` – Handles employee information and management.
+- `dashboard.py` – Provides project and task summary information.
+- `tests/` – Contains automated tests for backend functionality.
+- `requirements.txt` – Lists the Python packages required by the backend.
+- `Dockerfile` – Contains instructions to build the backend Docker image.
 
-backend/app/models/ – Contains SQLAlchemy models that define the database tables, columns and relationships.
+**Frontend**
+- `src/` – Contains the React application source code.
+- `services/` – Handles communication with backend APIs.
+- `App.jsx` – Manages the main application interface and pages.
+- `main.jsx` – Renders the React application in the browser.
+- `style.css` – Defines the application's appearance and layout.
+- `Dockerfile` – Contains instructions to build the frontend Docker image.
+- `nginx.conf` – Configures Nginx to serve the frontend application.
+- `package.json` – Contains frontend dependencies and scripts.
 
-backend/app/schemas/ – Contains Pydantic schemas used for validating incoming data and defining API request and response structures.
-
-backend/app/routers/ – Contains API endpoints organized according to application modules:
-
-projects.py – Handles project creation, retrieval, updating and deletion.
-
-tasks.py – Handles task creation, retrieval, assignment, updating and deletion.
-
-employees.py – Handles employee-related operations and employee information management.
-
-dashboard.py – Provides dashboard summary information, including project and task statistics.
-
-backend/tests/ – Contains automated test cases to verify backend functionality and API operations.
-
-backend/requirements.txt – Lists the Python libraries and dependencies required to run the backend.
-
-backend/Dockerfile – Defines the instructions for building and running the backend inside a Docker container.
-
-Frontend
-
-The frontend is developed using React.js and Vite. It provides the user interface through which administrators and employees interact with the system.
-
-frontend/src/services/ – Contains service functions for communicating with backend APIs and handling HTTP requests and responses.
-
-frontend/src/App.jsx – Main React component that manages the application interface, navigation and role-based pages.
-
-frontend/src/main.jsx – Entry point of the React application. Renders the main App component in the browser.
-
-frontend/src/style.css – Contains CSS styles for the application, including layouts, colors, buttons, forms and other UI elements.
-
-frontend/Dockerfile – Defines the instructions for building the frontend application and preparing it for deployment using Nginx.
-
-frontend/nginx.conf – Contains Nginx configuration for serving the frontend application and handling web requests.
-
-frontend/package.json – Contains frontend project details, JavaScript dependencies and scripts required to install, develop and build the application.
-
-Root-Level Files
-
-docker-compose.yml – Defines and manages the frontend, backend and database services using Docker Compose.
-
-.env.example – Provides a template containing the environment variables required to configure the application.
-
-.gitignore – Specifies files and folders that Git should ignore, such as environment files, dependencies and temporary files.
-
-README.md – Contains project documentation, including the project overview, features, technologies used, setup instructions and execution steps.
-
+**Root-Level Files**
+- `docker-compose.yml` – Manages and runs the application services using Docker Compose.
+- `.env.example` – Provides a template for environment variables.
+- `.gitignore` – Excludes unnecessary and sensitive files from Git.
+- `README.md` – Provides project details, features, technologies and setup instructions.
 ## Database Design
 
 The application uses three main entities:
