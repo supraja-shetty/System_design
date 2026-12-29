@@ -1,10 +1,16 @@
+# Import datetime, Pydantic validation tools and database model enums
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from ..models import TaskStatus, Priority
 
+
+# Employee creation schema with name validation
+
+# Employee creation schema
 class EmployeeCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
+    name: str = Field(min_length=1, max_length=80)
     email: str | None = None
+    password: str = Field(min_length=8)
 
     @field_validator("name")
     @classmethod
@@ -14,10 +20,18 @@ class EmployeeCreate(BaseModel):
             raise ValueError("Employee name cannot be empty")
         return value
 
-class EmployeeOut(EmployeeCreate):
+
+# Employee response schema
+class EmployeeOut(BaseModel):
     id: int
+    name: str
+    email: str | None
+
     model_config = ConfigDict(from_attributes=True)
 
+
+
+# Project creation schema with name and description
 class ProjectCreate(BaseModel):
     name: str = Field(min_length=1, max_length=160)
     description: str | None = None
@@ -30,6 +44,8 @@ class ProjectCreate(BaseModel):
             raise ValueError("Project name cannot be empty")
         return value
 
+
+# Project update schema allowing selected fields to be updated
 class ProjectUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=160)
     description: str | None = None
@@ -44,6 +60,8 @@ class ProjectUpdate(BaseModel):
             raise ValueError("Project name cannot be empty")
         return value
 
+
+# Project response schema containing project details
 class ProjectOut(BaseModel):
     id: int
     name: str
@@ -51,6 +69,8 @@ class ProjectOut(BaseModel):
     created_at: datetime
     model_config = ConfigDict(from_attributes=True)
 
+
+# Task creation schema with project, employee, status and priority details
 class TaskCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     description: str | None = None
@@ -67,6 +87,8 @@ class TaskCreate(BaseModel):
             raise ValueError("Task title cannot be empty")
         return value
 
+
+# Task update schema allowing task details to be modified
 class TaskUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = None
@@ -84,6 +106,8 @@ class TaskUpdate(BaseModel):
             raise ValueError("Task title cannot be empty")
         return value
 
+
+# Task response schema containing complete task and related names
 class TaskOut(BaseModel):
     id: int
     title: str

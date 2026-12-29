@@ -2,15 +2,16 @@
 const BASE_URL = '/api';
 const TOKEN_KEY = 'auth_token';
 
-export const getToken = () => sessionStorage.getItem(TOKEN_KEY);
+export const getToken = () => localStorage.getItem(TOKEN_KEY);
 
 export const setToken = (token) => {
   if (token) {
-    sessionStorage.setItem(TOKEN_KEY, token);
+    localStorage.setItem(TOKEN_KEY, token);
   } else {
-    sessionStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(TOKEN_KEY);
   }
 };
+
 
 async function apiRequest(path, options = {}) {
   const token = getToken();
@@ -45,6 +46,11 @@ export const api = {
     }),
 
   me: () => apiRequest('/auth/me'),
+  changePassword: (data) =>
+  apiRequest('/auth/change-password', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  }),
 
   logout: () =>
     apiRequest('/auth/logout', { method: 'POST' }),

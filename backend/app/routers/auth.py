@@ -16,17 +16,40 @@ router = APIRouter(prefix="/api/auth", tags=["Auth"])
 class LoginRequest(BaseModel):
     username: str
     password: str
+    role: str | None = None
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
 
 
 @router.post("/login")
 def login(payload: LoginRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.username == payload.username.strip()).first()
+    user = db.query(User).filter(
+        User.username == payload.username.strip()
+    ).first()
+
     if not user or not verify_password(payload.password, user.password_hash):
         raise HTTPException(401, "Wrong username or password")
+
+    # Check whether the selected login role matches the database role.
+    if payload.role not in ("admin", "employee") or payload.role != user.role:
+        raise HTTPException(401, "Invalid login role or credentials")
+
     token = secrets.token_urlsafe(32)
-    db.query(LoginSession).filter(LoginSession.expires_at < int(time.time())).delete()
-    db.add(LoginSession(token_hash=hash_token(token), user_id=user.id, expires_at=int(time.time()) + SESSION_SECONDS))
+
+    db.query(LoginSession).filter(
+        LoginSession.expires_at < int(time.time())
+    ).delete()
+
+    db.add(LoginSession(
+        token_hash=hash_token(token),
+        user_id=user.id,
+        expires_at=int(time.time()) + SESSION_SECONDS
+    ))
+
     db.commit()
+
     return {"token": token, **profile(user, db)}
 
 
@@ -38,6 +61,33 @@ def profile(user: User, db: Session) -> dict:
 @router.get("/me")
 def me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return profile(user, db)
+@router.post("/change-password")
+def change_password(
+    payload: ChangePasswordRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    # Only employees can use this endpoint
+    if user.role != "employee":
+        raise HTTPException(403, "Only employees can change their password here")
+
+    # Check current password
+    if not verify_password(payload.current_password, user.password_hash):
+        raise HTTPException(400, "Current password is incorrect")
+
+    # Validate new password
+    if len(payload.new_password) < 8:
+        raise HTTPException(400, "New password must be at least 8 characters")
+
+    if payload.current_password == payload.new_password:
+        raise HTTPException(400, "New password must be different")
+
+    # Save the new hashed password
+    user.password_hash = hash_password(payload.new_password)
+
+    db.commit()
+
+    return {"message": "Password changed successfully"}
 
 
 @router.post("/logout")

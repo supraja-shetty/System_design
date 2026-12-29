@@ -3,14 +3,26 @@ import EmployeeLogins from './EmployeeLogins';
 import { api, getToken, setToken } from './services/api';
 
 const EMPTY_PROJECT = { name: '', description: '' };
-const EMPTY_EMPLOYEE = { name: '', email: '' };
+const EMPTY_EMPLOYEE = {
+  name: '',
+  email: '',
+  password: ''
+};
 const EMPTY_TASK = {
   title: '', description: '', project_id: '', employee_id: '',
   status: 'Todo', priority: 'Medium'
 };
 
 function DashboardApp({ onLogout, user }) {
-  const [page, setPage] = useState('Dashboard');
+  const [page, setPage] = useState(() => {
+  const currentPage = window.location.pathname;
+
+  if (currentPage === '/projects') return 'Projects';
+  if (currentPage === '/employees') return 'Employees';
+  if (currentPage === '/tasks') return 'Tasks';
+
+  return 'Dashboard';
+});
   const [dashboard, setDashboard] = useState({});
   const [projects, setProjects] = useState([]);
   const [employees, setEmployees] = useState([]);
@@ -23,6 +35,16 @@ function DashboardApp({ onLogout, user }) {
     search: '', status: '', employee_id: '', project_id: '',
     sort_by: 'created_at', order: 'desc'
   });
+  function navigateToPage(pageName) {
+    const pages = {
+      Dashboard: '/dashboard',
+      Projects: '/projects',
+      Employees: '/employees',
+      Tasks: '/tasks'
+    };
+
+    window.location.href = pages[pageName];
+  }
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [activeSlice, setActiveSlice] = useState(null);
@@ -259,7 +281,7 @@ function DashboardApp({ onLogout, user }) {
           <button
             key={item}
             className={page === item ? 'selected' : ''}
-            onClick={() => setPage(item)}
+            onClick={() => navigateToPage(item)}
           >
             <span className="nav-dot">{{
               Dashboard: '▦', Projects: '▣', Tasks: '✓', Employees: '♙'
@@ -303,8 +325,30 @@ function DashboardApp({ onLogout, user }) {
             <div className="hero">
               <div>
                 <h2>{greeting} 👋</h2>
-                <p>{totalTasks ? `${completed} of ${totalTasks} tasks are done. ${inProgress} in progress and ${pending} waiting.` : 'Create a project and add your first task to get started.'}</p>
-                <button className="hero-button" onClick={() => setPage('Projects')}>＋ New project</button>
+                {/* <p>{totalTasks ? `${completed} of ${totalTasks} tasks are done. ${inProgress} in progress and ${pending} waiting.` : 'Create a project and add your first task to get started.'}</p> */}
+<div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+  <button
+    className="hero-button"
+    onClick={() => navigateToPage('Projects')}
+  >
+    ＋ New project
+  </button>
+
+  <button
+    className="hero-button"
+    onClick={() => navigateToPage('Tasks')}
+  >
+    ＋ New task
+  </button>
+
+  <button
+    className="hero-button"
+    onClick={() => navigateToPage('Employees')}
+  >
+    ＋ New employee
+  </button>
+</div>
+
               </div>
               <div className="hero-team">
                 <Ring value={completionRate} label="complete" />
@@ -314,7 +358,7 @@ function DashboardApp({ onLogout, user }) {
                       <Avatar name={person.name} />
                     </button>
                   ))}
-                  {team.length > 6 && <button onClick={() => setPage('Employees')}>+{team.length - 6}</button>}
+                  {team.length > 6 && <button onClick={() => navigateToPage('Employees')}>+{team.length - 6}</button>}
                 </div>
               </div>
             </div>
@@ -419,13 +463,7 @@ function DashboardApp({ onLogout, user }) {
               </Panel>
             </div>
 
-            <Panel title="Quick actions" subtitle="Jump straight into your daily work">
-              <div className="quick-actions">
-                <button onClick={() => setPage('Projects')}><span className="quick-icon blue-bg">＋</span><span><b>Create project</b><small>Start a new project</small></span><strong>→</strong></button>
-                <button onClick={() => setPage('Tasks')}><span className="quick-icon purple-bg">✓</span><span><b>Add task</b><small>Plan your next activity</small></span><strong>→</strong></button>
-                <button onClick={() => setPage('Employees')}><span className="quick-icon green-bg">♙</span><span><b>Add employee</b><small>Grow your team</small></span><strong>→</strong></button>
-              </div>
-            </Panel>
+           
           </section>
         )}
 
@@ -526,21 +564,49 @@ function DashboardApp({ onLogout, user }) {
         )}
 
         {page === 'Employees' && (
-          <section className="people-page">
-            <Panel title="Add employee" subtitle="The card on the right previews the new profile">
-              <div className="add-row">
-                <form onSubmit={submitEmployee}>
-                  <Field label="Employee name"><input required value={employeeForm.name} onChange={e => setEmployeeForm({ ...employeeForm, name: e.target.value })} /></Field>
-                  <Field label="Email"><input type="email" value={employeeForm.email} onChange={e => setEmployeeForm({ ...employeeForm, email: e.target.value })} /></Field>
-                  <button className="primary">Add employee</button>
-                </form>
-                <div className="preview-card">
-                  <Avatar name={previewName || '?'} large />
-                  <b>{previewName || 'New teammate'}</b>
-                  <span>{employeeForm.email || 'email@company.com'}</span>
-                </div>
-              </div>
-            </Panel>
+  <section className="people-page">
+    <Panel title="Add employee" subtitle="The card on the right previews the new profile">
+      <div className="add-row">
+        <form onSubmit={submitEmployee}>
+          <Field label="Employee name">
+            <input
+              required
+              value={employeeForm.name}
+              onChange={e => setEmployeeForm({ ...employeeForm, name: e.target.value })}
+            />
+          </Field>
+
+          <Field label="Email">
+            <input
+              type="email"
+              value={employeeForm.email}
+              onChange={e => setEmployeeForm({ ...employeeForm, email: e.target.value })}
+            />
+          </Field>
+
+          <Field label="Password (8 or more characters)">
+            <input
+              type="password"
+              required
+              minLength="8"
+              autoComplete="new-password"
+              value={employeeForm.password}
+              onChange={e =>
+                setEmployeeForm({ ...employeeForm, password: e.target.value })
+              }
+            />
+          </Field>
+
+          <button className="primary">Add employee</button>
+        </form>
+
+        <div className="preview-card">
+          <Avatar name={previewName || '?'} large />
+          <b>{previewName || 'New teammate'}</b>
+          <span>{employeeForm.email || 'email@company.com'}</span>
+        </div>
+      </div>
+    </Panel>
 
             <div className="people-toolbar">
               <h2>Your team ({employees.length})</h2>
@@ -573,7 +639,7 @@ function DashboardApp({ onLogout, user }) {
         {profile && (
           <ProfileDrawer person={profile} onClose={() => setProfileId(null)} onUpdate={updateTask} onViewTasks={() => showEmployeeTasks(profile.id)} />
         )}
-                {page === 'Employees' && <EmployeeLogins employees={employees} />}
+                
       </main>
     </div>
   );
@@ -749,57 +815,124 @@ function TaskBoard({ tasks, employees, onUpdate, onDelete }) {
 }
 
 // Authentication wrapper: checks the saved session before showing the application.
+
+// Authentication wrapper: synchronizes login across browser tabs.
 export default function App() {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
 
+  // Check the existing login when the application opens.
   useEffect(() => {
     let active = true;
 
     async function checkSession() {
       const token = getToken();
+
       if (!token) {
-        if (active) setAuthLoading(false);
+        if (active) {
+          setUser(null);
+          setAuthLoading(false);
+        }
         return;
       }
 
       try {
         const data = await api.me();
-        if (active) setUser(data.user || data.profile || data);
+
+        // Avoid using an old response if another tab changed the login.
+        if (active && getToken() === token) {
+          setUser(data.user || data.profile || data);
+        }
       } catch {
-        setToken(null);
-        if (active) setUser(null);
+        if (active && getToken() === token) {
+          setToken(null);
+          setUser(null);
+        }
       } finally {
-        if (active) setAuthLoading(false);
+        if (active) {
+          setAuthLoading(false);
+        }
       }
     }
 
     checkSession();
-    return () => { active = false; };
+
+    return () => {
+      active = false;
+    };
   }, []);
 
+  // Detect login or logout changes made in another browser tab.
+  useEffect(() => {
+    let active = true;
+
+    async function handleStorageChange(event) {
+      if (event.key !== 'auth_token') return;
+
+      // Another tab logged out.
+      if (!event.newValue) {
+        setUser(null);
+        return;
+      }
+
+      // Another tab logged in with a new token.
+      try {
+        const data = await api.me();
+
+        // Make sure this response belongs to the latest login.
+        if (active && getToken() === event.newValue) {
+          setUser(data.user || data.profile || data);
+        }
+      } catch {
+        if (active && getToken() === event.newValue) {
+          setUser(null);
+          setToken(null);
+        }
+      }
+    }
+
+    window.addEventListener('storage', handleStorageChange);
+
+    return () => {
+      active = false;
+      window.removeEventListener('storage', handleStorageChange);
+    };
+  }, []);
+
+  // Handle expired sessions.
   useEffect(() => {
     function handleExpiredSession() {
       setUser(null);
       setToken(null);
     }
+
     window.addEventListener('auth-logout', handleExpiredSession);
-    return () => window.removeEventListener('auth-logout', handleExpiredSession);
+
+    return () => {
+      window.removeEventListener('auth-logout', handleExpiredSession);
+    };
   }, []);
 
+  // Login.
   async function handleLogin(credentials) {
     const data = await api.login(credentials);
-    if (!data.token) throw new Error('Login response did not contain a session token.');
+
+    if (!data.token) {
+      throw new Error('Login response did not contain a session token.');
+    }
+
     setToken(data.token);
     setUser(data.user || data.profile || data);
   }
 
+  // Logout.
   async function handleLogout() {
     try {
       await api.logout();
     } catch {
-      // Clear the local session even if the server session has already expired.
+      // Clear the local session even if the server session has expired.
     }
+
     setToken(null);
     setUser(null);
   }
@@ -818,6 +951,10 @@ export default function App() {
 
   return <DashboardApp user={user} onLogout={handleLogout} />;
 }
+
+
+ 
+
 
 function Login({ onLogin }) {
   const [username, setUsername] = useState('');
@@ -931,6 +1068,54 @@ function EmployeeDashboard({ user, onLogout }) {
   const [search, setSearch] = useState('');
   const [activeFilter, setActiveFilter] = useState('All');
   const [expandedTask, setExpandedTask] = useState(null);
+  const [showProfile, setShowProfile] = useState(false);
+const [currentPassword, setCurrentPassword] = useState('');
+const [newPassword, setNewPassword] = useState('');
+const [confirmPassword, setConfirmPassword] = useState('');
+const [passwordMessage, setPasswordMessage] = useState('');
+const [passwordError, setPasswordError] = useState('');
+const [changingPassword, setChangingPassword] = useState(false);
+
+async function handleChangePassword(e) {
+  e.preventDefault();
+
+  setPasswordError('');
+  setPasswordMessage('');
+
+  if (newPassword !== confirmPassword) {
+    setPasswordError('New password and confirm password do not match.');
+    return;
+  }
+
+  if (newPassword.length < 8) {
+    setPasswordError('New password must be at least 8 characters.');
+    return;
+  }
+
+  if (currentPassword === newPassword) {
+    setPasswordError('New password must be different from the current password.');
+    return;
+  }
+
+  try {
+    setChangingPassword(true);
+
+    const result = await api.changePassword({
+      current_password: currentPassword,
+      new_password: newPassword
+    });
+
+    setPasswordMessage(result.message || 'Password changed successfully.');
+
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+  } catch (err) {
+    setPasswordError(err.message || 'Unable to change password.');
+  } finally {
+    setChangingPassword(false);
+  }
+}
 
   async function loadMyTasks(showRefresh = false) {
     setError('');
@@ -979,7 +1164,67 @@ function EmployeeDashboard({ user, onLogout }) {
     return matchesFilter && matchesSearch;
   });
 
+  if (showProfile) {
   return (
+    <div className="employee-page">
+      <header className="employee-header">
+        <div>
+          <div className="employee-brand"><span>W</span> WorkBoard</div>
+          <p>My Profile</p>
+        </div>
+
+        <button
+          className="employee-logout"
+          type="button"
+          onClick={() => setShowProfile(false)}
+        >
+          ← Back to Workspace
+        </button>
+      </header>
+
+      <main className="employee-main">
+        <section className="employee-profile-section">
+          <h1>My Profile</h1>
+          <p>Manage your personal account and security settings.</p>
+
+          <div className="employee-profile-details">
+            <p><strong>Employee name:</strong> {user.name || user.username}</p>
+            <p><strong>Username:</strong> {user.username}</p>
+            <p><strong>Role:</strong> Employee</p>
+          </div>
+
+          <form onSubmit={handleChangePassword}>
+            <h2>Change Password</h2>
+
+            <label>
+              Current password
+              <input type="password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} required />
+            </label>
+
+            <label>
+              New password
+              <input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} minLength={8} required />
+            </label>
+
+            <label>
+              Confirm new password
+              <input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} minLength={8} required />
+            </label>
+
+            {passwordError && <p className="employee-error">{passwordError}</p>}
+            {passwordMessage && <p className="employee-notice">{passwordMessage}</p>}
+
+            <button type="submit" disabled={changingPassword}>
+              {changingPassword ? 'Changing password...' : 'Update password'}
+            </button>
+          </form>
+        </section>
+      </main>
+    </div>
+  );
+}
+
+return (
     <div className="employee-page">
       <header className="employee-header">
         <div>
@@ -987,12 +1232,38 @@ function EmployeeDashboard({ user, onLogout }) {
           <p>Employee workspace</p>
         </div>
         <div className="employee-header-right">
-          <div className="employee-user-chip"><span className="employee-avatar">{(user.name || user.username || 'E').charAt(0).toUpperCase()}</span><span><small>Signed in as</small><b>{user.name || user.username}</b></span></div>
-          <button className="employee-logout" onClick={onLogout}>Log out <span>↗</span></button>
+          <div className="employee-header-right">
+  <div className="employee-user-chip">
+    <span className="employee-avatar">
+      {(user.name || user.username || 'E').charAt(0).toUpperCase()}
+    </span>
+    <span>
+      <small>Signed in as</small>
+      <b>{user.name || user.username}</b>
+    </span>
+  </div>
+
+  <button
+    className="employee-logout"
+    type="button"
+    onClick={() => {
+      setShowProfile(true);
+      setPasswordMessage('');
+      setPasswordError('');
+    }}
+  >
+    Profile
+  </button>
+
+  <button className="employee-logout" onClick={onLogout}>
+    Log out <span>↗</span>
+  </button>
+</div>
         </div>
       </header>
 
       <main className="employee-main">
+        
         <section className="employee-welcome-row">
           <div>
             <span className="employee-eyebrow">YOUR WORKSPACE</span>
