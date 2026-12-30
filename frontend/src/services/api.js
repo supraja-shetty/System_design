@@ -37,6 +37,31 @@ async function apiRequest(path, options = {}) {
   return response.status === 204 ? null : response.json();
 }
 
+// Request for uploading and downloading files
+async function attachmentRequest(path, options = {}) {
+  const token = getToken();
+
+  const response = await fetch(`${BASE_URL}${path}`, {
+    ...options,
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers
+    }
+  });
+
+  if (response.status === 401 && token) {
+    setToken(null);
+    window.dispatchEvent(new Event('auth-logout'));
+  }
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.detail || `Request failed (${response.status})`);
+  }
+
+  return response;
+}
+
 export const api = {
   // Authentication
   login: (data) =>
@@ -74,7 +99,8 @@ export const api = {
   dashboard: () => apiRequest('/dashboard'),
 
   // Projects
-  projects: () => apiRequest('/projects'),
+  projects: (archived = false) =>
+    apiRequest(`/projects?archived=${archived}`),
 
   createProject: (data) =>
     apiRequest('/projects', {
@@ -86,6 +112,16 @@ export const api = {
     apiRequest(`/projects/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data)
+    }),
+
+  archiveProject: (id) =>
+    apiRequest(`/projects/${id}/archive`, {
+      method: 'PUT'
+    }),
+
+  restoreProject: (id) =>
+    apiRequest(`/projects/${id}/restore`, {
+      method: 'PUT'
     }),
 
   deleteProject: (id) =>
@@ -120,6 +156,48 @@ export const api = {
 
   deleteTask: (id) =>
     apiRequest(`/tasks/${id}`, {
+      method: 'DELETE'
+    }),
+
+  // Attachments
+  projectAttachments: (projectId) =>
+    apiRequest(`/attachments/project/${projectId}`),
+
+  taskAttachments: (taskId) =>
+    apiRequest(`/attachments/task/${taskId}`),
+
+  uploadProjectAttachment: (projectId, file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    return attachmentRequest(
+      `/attachments/project/${projectId}`,
+      {
+        method: 'POST',
+        body: formData
+      }
+    ).then(response => response.json());
+  },
+
+  uploadTaskAttachment: (taskId, file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    return attachmentRequest(
+      `/attachments/task/${taskId}`,
+      {
+        method: 'POST',
+        body: formData
+      }
+    ).then(response => response.json());
+  },
+
+  downloadAttachment: (id) =>
+    attachmentRequest(`/attachments/${id}/download`)
+      .then(response => response.blob()),
+
+  deleteAttachment: (id) =>
+    apiRequest(`/attachments/${id}`, {
       method: 'DELETE'
     }),
 
@@ -164,5 +242,19 @@ export const api = {
   deleteIssue: (id) =>
     apiRequest(`/issues/${id}`, {
       method: 'DELETE'
-    })
+    }),
+
+  // Issue Comments
+  issueComments: (issueId) =>
+    apiRequest(`/issues/${issueId}/comments`),
+
+  addIssueComment: (issueId, data) =>
+    apiRequest(`/issues/${issueId}/comments`, {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+
+  // Issue Activity History
+  issueActivity: (issueId) =>
+    apiRequest(`/issues/${issueId}/activity`)
 };
