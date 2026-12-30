@@ -9,7 +9,7 @@ from ..models import (
     IssueComment,
     IssueActivity,
     Project,
-    Employee
+    Employee,
     Task,
     User,
     Notification
