@@ -36,7 +36,13 @@ def serialize(task: Task):
 
 
 # Create a notification for an employee
-def notify_employee(db: Session, employee_id: int, message: str, notification_type: str, task_id: int):
+def notify_employee(
+    db: Session,
+    employee_id: int,
+    message: str,
+    notification_type: str,
+    task_id: int
+):
     employee_user = db.query(User).filter(
         User.employee_id == employee_id,
         User.role == "employee"
@@ -53,7 +59,12 @@ def notify_employee(db: Session, employee_id: int, message: str, notification_ty
 
 
 # Notify all administrators
-def notify_admins(db: Session, message: str, notification_type: str, task_id: int):
+def notify_admins(
+    db: Session,
+    message: str,
+    notification_type: str,
+    task_id: int
+):
     admins = db.query(User).filter(User.role == "admin").all()
 
     for admin in admins:
@@ -66,18 +77,35 @@ def notify_admins(db: Session, message: str, notification_type: str, task_id: in
         db.add(notification)
 
 
+# Create a new task (admin only)
 @router.post(
     "",
     status_code=201,
     response_model=TaskOut,
     dependencies=[Depends(require_admin)]
 )
-def create_task(payload: TaskCreate, db: Session = Depends(get_db)):
+def create_task(
+    payload: TaskCreate,
+    db: Session = Depends(get_db)
+):
 
-    if not db.get(Project, payload.project_id):
+    # Check whether the project exists
+    project = db.get(Project, payload.project_id)
+
+    if not project:
         raise HTTPException(404, "Project not found")
 
-    if payload.employee_id is not None and not db.get(Employee, payload.employee_id):
+    # Prevent task creation in archived projects
+    if project.is_archived:
+        raise HTTPException(
+            400,
+            "Cannot create tasks in an archived project. Restore the project first."
+        )
+
+    # Check whether the assigned employee exists
+    if payload.employee_id is not None and not db.get(
+        Employee, payload.employee_id
+    ):
         raise HTTPException(404, "Employee not found")
 
     task = Task(**payload.model_dump())
@@ -85,6 +113,7 @@ def create_task(payload: TaskCreate, db: Session = Depends(get_db)):
     db.add(task)
     db.flush()
 
+    # Notify assigned employee
     if task.employee_id is not None:
         notify_employee(
             db,
@@ -99,7 +128,10 @@ def create_task(payload: TaskCreate, db: Session = Depends(get_db)):
 
     task = (
         db.query(Task)
-        .options(joinedload(Task.project), joinedload(Task.assignee))
+        .options(
+            joinedload(Task.project),
+            joinedload(Task.assignee)
+        )
         .filter(Task.id == task.id)
         .one()
     )
@@ -107,10 +139,14 @@ def create_task(payload: TaskCreate, db: Session = Depends(get_db)):
     return serialize(task)
 
 
+# List tasks
 @router.get("", response_model=list[TaskOut])
 def list_tasks(
     project_id: int | None = None,
-    status_filter: TaskStatus | None = Query(default=None, alias="status"),
+    status_filter: TaskStatus | None = Query(
+        default=None,
+        alias="status"
+    ),
     employee_id: int | None = None,
     search: str | None = None,
     sort_by: str = Query(
@@ -131,16 +167,24 @@ def list_tasks(
     )
 
     if user.role == "employee":
-        query = query.filter(Task.employee_id == user.employee_id)
+        query = query.filter(
+            Task.employee_id == user.employee_id
+        )
 
     if project_id is not None:
-        query = query.filter(Task.project_id == project_id)
+        query = query.filter(
+            Task.project_id == project_id
+        )
 
     if status_filter is not None:
-        query = query.filter(Task.status == status_filter)
+        query = query.filter(
+            Task.status == status_filter
+        )
 
     if employee_id is not None:
-        query = query.filter(Task.employee_id == employee_id)
+        query = query.filter(
+            Task.employee_id == employee_id
+        )
 
     if search and search.strip():
         term = f"%{search.strip()}%"
@@ -170,6 +214,7 @@ def list_tasks(
     return [serialize(task) for task in query.all()]
 
 
+# Update task
 @router.put("/{task_id}", response_model=TaskOut)
 def update_task(
     task_id: int,
@@ -206,7 +251,7 @@ def update_task(
     for key, value in data.items():
         setattr(task, key, value)
 
-    # Notify the newly assigned employee
+    # Notify newly assigned employee
     if (
         "employee_id" in data
         and task.employee_id is not None
@@ -220,23 +265,25 @@ def update_task(
             task.id
         )
 
-    # Notify administrators when an employee changes task status
+    # Notify administrators when employee changes task status
     if "status" in data and task.status != old_status:
 
         if user.role == "employee":
             notify_admins(
                 db,
-                f"{user.username} changed the status of '{task.title}' to {task.status.value}.",
+                f"{user.username} changed the status of "
+                f"'{task.title}' to {task.status.value}.",
                 "task_status_changed",
                 task.id
             )
 
-        # Notify the assigned employee when an administrator changes status
+        # Notify employee when admin changes task status
         elif task.employee_id is not None:
             notify_employee(
                 db,
                 task.employee_id,
-                f"Task '{task.title}' status changed to {task.status.value}.",
+                f"Task '{task.title}' status changed to "
+                f"{task.status.value}.",
                 "task_status_changed",
                 task.id
             )
@@ -245,7 +292,10 @@ def update_task(
 
     task = (
         db.query(Task)
-        .options(joinedload(Task.project), joinedload(Task.assignee))
+        .options(
+            joinedload(Task.project),
+            joinedload(Task.assignee)
+        )
         .filter(Task.id == task_id)
         .one()
     )
@@ -253,11 +303,15 @@ def update_task(
     return serialize(task)
 
 
+# Delete task (admin only)
 @router.delete(
     "/{task_id}",
     dependencies=[Depends(require_admin)]
 )
-def delete_task(task_id: int, db: Session = Depends(get_db)):
+def delete_task(
+    task_id: int,
+    db: Session = Depends(get_db)
+):
 
     task = db.get(Task, task_id)
 
@@ -268,7 +322,3 @@ def delete_task(task_id: int, db: Session = Depends(get_db)):
     db.commit()
 
     return {"message": "Task deleted"}
-
-
-
-

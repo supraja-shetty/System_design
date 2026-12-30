@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import EmployeeLogins from './EmployeeLogins';
 import { api, getToken, setToken } from './services/api';
+
+const STATUSES = ['Todo', 'In Progress', 'Completed'];
 
 const EMPTY_PROJECT = { name: '', description: '' };
 const EMPTY_EMPLOYEE = {
@@ -20,49 +21,218 @@ const EMPTY_ISSUE = {
   assigned_employee_id: '',
   priority: 'Medium'
 };
+const EMPTY_EMPLOYEE_ISSUE = {
+  title: '',
+  description: '',
+  project_id: '',
+  task_id: '',
+  priority: 'Medium'
+};
+
+function useNotifications({
+  pollInterval = 0,
+  onError,
+  errorLabel = 'Could not load notifications:'
+} = {}) {
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [showNotifications, setShowNotifications] = useState(false);
+
+  async function loadNotifications() {
+    try {
+      const records = await api.notifications();
+      const count = await api.unreadNotificationCount();
+
+      setNotifications(Array.isArray(records) ? records : []);
+      setUnreadCount(count.unread_count || 0);
+    } catch (err) {
+      console.error(errorLabel, err);
+    }
+  }
+
+  async function runNotificationAction(action) {
+    try {
+      await action();
+      await loadNotifications();
+    } catch (err) {
+      if (onError) onError(err.message);
+    }
+  }
+
+  useEffect(() => {
+    loadNotifications();
+
+    if (!pollInterval) return;
+
+    const interval = setInterval(loadNotifications, pollInterval);
+    return () => clearInterval(interval);
+  }, [pollInterval]);
+
+  return {
+    notifications,
+    unreadCount,
+    showNotifications,
+    setShowNotifications,
+    markAllRead: () => runNotificationAction(() => api.markAllNotificationsRead()),
+    markRead: id => runNotificationAction(() => api.markNotificationRead(id)),
+    deleteNotification: id => runNotificationAction(() => api.deleteNotification(id))
+  };
+}
+
+function NotificationBell({ unreadCount, onClick }) {
+  return (
+    <button
+      type="button"
+      className="notification-bell"
+      onClick={onClick}
+      title="Notifications"
+    >
+      🔔
+      {unreadCount > 0 && (
+        <span className="notification-badge">
+          {unreadCount}
+        </span>
+      )}
+    </button>
+  );
+}
+
+function NotificationPanel({
+  notifications,
+  unreadCount,
+  onMarkAllRead,
+  onMarkRead,
+  onDelete
+}) {
+  return (
+    <div className="notification-panel">
+      <div className="notification-panel-header">
+        <h3>Notifications</h3>
+
+        {unreadCount > 0 && (
+          <button type="button" onClick={onMarkAllRead}>
+            Mark all as read
+          </button>
+        )}
+      </div>
+
+      {notifications.length === 0 ? (
+        <p className="notification-empty">No notifications yet.</p>
+      ) : (
+        notifications.map(notification => (
+          <div
+            key={notification.id}
+            className={`notification-item ${notification.is_read ? '' : 'unread'}`}
+          >
+            <p>{notification.message}</p>
+
+            <small>
+              {new Date(notification.created_at).toLocaleString()}
+            </small>
+
+            <div className="notification-actions">
+              {!notification.is_read && (
+                <button
+                  type="button"
+                  onClick={() => onMarkRead(notification.id)}
+                >
+                  Mark as read
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => onDelete(notification.id)}
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
 function DashboardApp({ onLogout, user }) {
   const [page, setPage] = useState(() => {
-  const currentPage = window.location.pathname;
+    const currentPage = window.location.pathname;
 
-  if (currentPage === '/projects') return 'Projects';
-  if (currentPage === '/employees') return 'Employees';
-  if (currentPage === '/tasks') return 'Tasks';
-  if (currentPage === '/issues') return 'Issues';
+    if (currentPage === '/projects') return 'Projects';
+    if (currentPage === '/employees') return 'Employees';
+    if (currentPage === '/tasks') return 'Tasks';
+    if (currentPage === '/issues') return 'Issues';
 
-  return 'Dashboard';
-});
+    return 'Dashboard';
+  });
   const [dashboard, setDashboard] = useState({});
   const [projects, setProjects] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [issues, setIssues] = useState([]);
-const [issueForm, setIssueForm] = useState(EMPTY_ISSUE);
+  const [issueForm, setIssueForm] = useState(EMPTY_ISSUE);
+  // Issue details, comments and activity history
+const [selectedIssue, setSelectedIssue] = useState(null);
+const [issueComments, setIssueComments] = useState([]);
+const [issueActivities, setIssueActivities] = useState([]);
+const [commentText, setCommentText] = useState('');
+const [loadingIssueDetails, setLoadingIssueDetails] = useState(false);
+const [submittingComment, setSubmittingComment] = useState(false);
   const [allTasks, setAllTasks] = useState([]);
   const [projectForm, setProjectForm] = useState(EMPTY_PROJECT);
+  const [showProjectModal, setShowProjectModal] = useState(false);
   const [employeeForm, setEmployeeForm] = useState(EMPTY_EMPLOYEE);
   const [taskForm, setTaskForm] = useState(EMPTY_TASK);
   const [filters, setFilters] = useState({
     search: '', status: '', employee_id: '', project_id: '',
     sort_by: 'created_at', order: 'desc'
   });
+
   function navigateToPage(pageName) {
     const pages = {
-  Dashboard: '/dashboard',
-  Projects: '/projects',
-  Employees: '/employees',
-  Tasks: '/tasks',
-  Issues: '/issues'
-};
+      Dashboard: '/dashboard',
+      Projects: '/projects',
+      Employees: '/employees',
+      Tasks: '/tasks',
+      Issues: '/issues'
+    };
 
     window.location.href = pages[pageName];
   }
+
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [activeSlice, setActiveSlice] = useState(null);
   const [profileId, setProfileId] = useState(null);
   const [teamSearch, setTeamSearch] = useState('');
   const [projectSearch, setProjectSearch] = useState('');
+  const [projectView, setProjectView] = useState('all');
+  const [archivedProjects, setArchivedProjects] = useState([]);
   const [taskView, setTaskView] = useState('Board');
+
+  // Attachment management
+  const [showAttachmentModal, setShowAttachmentModal] = useState(false);
+  const [attachmentTarget, setAttachmentTarget] = useState(null);
+  const [attachments, setAttachments] = useState([]);
+  const [attachmentLoading, setAttachmentLoading] = useState(false);
+  const [attachmentFile, setAttachmentFile] = useState(null);
+  const [attachmentPreviews, setAttachmentPreviews] = useState({});
+
+  // Admin notification management
+  const {
+    notifications,
+    unreadCount,
+    showNotifications,
+    setShowNotifications,
+    markAllRead,
+    markRead,
+    deleteNotification
+  } = useNotifications({
+    pollInterval: 10000,
+    onError: setError,
+    errorLabel: 'Could not load admin notifications:'
+  });
+
   const [theme, setTheme] = useState(() => {
     try { return localStorage.getItem('theme') || 'light'; } catch { return 'light'; }
   });
@@ -109,14 +279,76 @@ const [issueForm, setIssueForm] = useState(EMPTY_ISSUE);
   }
 
   async function loadIssues() {
+    try {
+      setIssues(await api.issues());
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function openIssueDetails(issue) {
+  setSelectedIssue(issue);
+  setIssueComments([]);
+  setIssueActivities([]);
+  setCommentText('');
+  setLoadingIssueDetails(true);
+  setError('');
+
   try {
-    setIssues(await api.issues());
+    const [comments, activities] = await Promise.all([
+      api.issueComments(issue.id),
+      api.issueActivity(issue.id)
+    ]);
+
+    setIssueComments(comments);
+    setIssueActivities(activities);
   } catch (err) {
     setError(err.message);
+  } finally {
+    setLoadingIssueDetails(false);
+  }
+}
+
+function closeIssueDetails() {
+  setSelectedIssue(null);
+  setIssueComments([]);
+  setIssueActivities([]);
+  setCommentText('');
+}
+
+async function submitIssueComment(e) {
+  e.preventDefault();
+
+  const comment = commentText.trim();
+
+  if (!comment || !selectedIssue) return;
+
+  setSubmittingComment(true);
+  setError('');
+
+  try {
+    await api.addIssueComment(selectedIssue.id, { comment });
+
+    setCommentText('');
+
+    const [comments, activities] = await Promise.all([
+      api.issueComments(selectedIssue.id),
+      api.issueActivity(selectedIssue.id)
+    ]);
+
+    setIssueComments(comments);
+    setIssueActivities(activities);
+
+    setNotice('Comment added successfully');
+  } catch (err) {
+    setError(err.message);
+  } finally {
+    setSubmittingComment(false);
   }
 }
 
   useEffect(() => { loadBase(); }, []);
+  useEffect(() => { loadArchivedProjects(); }, []);
   useEffect(() => { loadIssues(); }, []);
   useEffect(() => { loadTasks(); }, [
     filters.search, filters.status, filters.employee_id,
@@ -136,10 +368,35 @@ const [issueForm, setIssueForm] = useState(EMPTY_ISSUE);
     }
   }
 
+  async function runIssueAction(action, successMessage, onSuccess) {
+    setError('');
+    setNotice('');
+    try {
+      await action();
+      setNotice(successMessage);
+      onSuccess?.();
+      await loadIssues();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
   async function submitProject(e) {
     e.preventDefault();
-    await run(() => api.createProject(projectForm), 'Project created successfully');
-    setProjectForm(EMPTY_PROJECT);
+
+    setError('');
+    setNotice('');
+
+    try {
+      await api.createProject(projectForm);
+      setProjectForm(EMPTY_PROJECT);
+      setShowProjectModal(false);
+      setNotice('Project created successfully');
+      await loadBase();
+      await loadTasks();
+    } catch (err) {
+      setError(err.message);
+    }
   }
 
   async function submitEmployee(e) {
@@ -156,60 +413,48 @@ const [issueForm, setIssueForm] = useState(EMPTY_ISSUE);
 
   async function submitTask(e) {
     e.preventDefault();
+
     const payload = {
-  ...issueForm,
-  project_id: Number(issueForm.project_id),
-  task_id: issueForm.task_id
-    ? Number(issueForm.task_id)
-    : null,
-  assigned_employee_id: issueForm.assigned_employee_id
-    ? Number(issueForm.assigned_employee_id)
-    : null
-};
-    await run(() => api.createTask(payload), 'Task created successfully');
+      ...taskForm,
+      project_id: Number(taskForm.project_id),
+      employee_id: taskForm.employee_id
+        ? Number(taskForm.employee_id)
+        : null
+    };
+
+    await run(
+      () => api.createTask(payload),
+      'Task created successfully'
+    );
+
     setTaskForm(EMPTY_TASK);
   }
 
   async function submitIssue(e) {
-  e.preventDefault();
+    e.preventDefault();
 
-  const payload = {
-    ...issueForm,
-    project_id: Number(issueForm.project_id),
-    assigned_employee_id: issueForm.assigned_employee_id
-      ? Number(issueForm.assigned_employee_id)
-      : null
-  };
+    const payload = {
+      ...issueForm,
+      project_id: Number(issueForm.project_id),
+      assigned_employee_id: issueForm.assigned_employee_id
+        ? Number(issueForm.assigned_employee_id)
+        : null
+    };
 
-  try {
-    setError('');
-    setNotice('');
-
-    await api.createIssue(payload);
-    setNotice('Issue created successfully');
-    setIssueForm(EMPTY_ISSUE);
-    await loadIssues();
-  } catch (err) {
-    setError(err.message);
+    await runIssueAction(
+      () => api.createIssue(payload),
+      'Issue created successfully',
+      () => setIssueForm(EMPTY_ISSUE)
+    );
   }
-}
 
   async function updateTask(id, data) {
     await run(() => api.updateTask(id, data), 'Task updated successfully');
   }
 
   async function updateIssue(id, data) {
-  try {
-    setError('');
-    setNotice('');
-
-    await api.updateIssue(id, data);
-    setNotice('Issue updated successfully');
-    await loadIssues();
-  } catch (err) {
-    setError(err.message);
+    await runIssueAction(() => api.updateIssue(id, data), 'Issue updated successfully');
   }
-}
 
   async function removeTask(id) {
     if (window.confirm('Delete this task?')) {
@@ -218,24 +463,163 @@ const [issueForm, setIssueForm] = useState(EMPTY_ISSUE);
   }
 
   async function removeIssue(id) {
-  if (window.confirm('Delete this issue?')) {
-    try {
-      setError('');
-      setNotice('');
+    if (window.confirm('Delete this issue?')) {
+      await runIssueAction(() => api.deleteIssue(id), 'Issue deleted successfully');
+    }
+  }
 
-      await api.deleteIssue(id);
-      setNotice('Issue deleted successfully');
-      await loadIssues();
+  async function loadArchivedProjects() {
+    try {
+      const data = await api.projects(true);
+      setArchivedProjects(data);
     } catch (err) {
       setError(err.message);
     }
   }
-}
 
   async function removeProject(id) {
     if (window.confirm('Delete this project and all its tasks?')) {
       await run(() => api.deleteProject(id), 'Project deleted');
     }
+  }
+
+  async function archiveProject(id) {
+    if (window.confirm('Archive this project? You can restore it later.')) {
+      try {
+        await api.archiveProject(id);
+        setNotice('Project archived successfully');
+        await loadBase();
+        await loadArchivedProjects();
+      } catch (err) {
+        setError(err.message);
+      }
+    }
+  }
+
+  async function restoreProject(id) {
+    try {
+      await api.restoreProject(id);
+      setNotice('Project restored successfully');
+      await loadBase();
+      await loadArchivedProjects();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  function fetchAttachments(type, id) {
+    return type === 'project'
+      ? api.projectAttachments(id)
+      : api.taskAttachments(id);
+  }
+
+  // Load attachments for a project or task
+  async function openAttachments(type, id, name) {
+    setAttachmentTarget({ type, id, name });
+    setShowAttachmentModal(true);
+    setAttachmentFile(null);
+    setAttachments([]);
+    setAttachmentLoading(true);
+
+    try {
+      setAttachments(await fetchAttachments(type, id));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setAttachmentLoading(false);
+    }
+  }
+
+  // Refresh attachment list
+  async function reloadAttachments() {
+    if (!attachmentTarget) return;
+    setAttachments(await fetchAttachments(attachmentTarget.type, attachmentTarget.id));
+  }
+
+  // Upload attachment
+  async function uploadAttachment() {
+    if (!attachmentFile || !attachmentTarget) return;
+
+    setError('');
+    setNotice('');
+    setAttachmentLoading(true);
+
+    try {
+      if (attachmentTarget.type === 'project') {
+        await api.uploadProjectAttachment(attachmentTarget.id, attachmentFile);
+      } else {
+        await api.uploadTaskAttachment(attachmentTarget.id, attachmentFile);
+      }
+
+      setAttachmentFile(null);
+      await reloadAttachments();
+      setNotice('Attachment uploaded successfully');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setAttachmentLoading(false);
+    }
+  }
+
+  // Preview an image attachment
+  async function previewAttachment(attachment) {
+    try {
+      const blob = await api.downloadAttachment(attachment.id);
+      const url = URL.createObjectURL(blob);
+
+      setAttachmentPreviews(current => ({
+        ...current,
+        [attachment.id]: url
+      }));
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  // Download attachment
+  async function downloadAttachment(attachment) {
+    try {
+      const blob = await api.downloadAttachment(attachment.id);
+      const url = URL.createObjectURL(blob);
+
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = attachment.original_filename;
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  // Delete attachment
+  async function deleteAttachment(id) {
+    if (!window.confirm('Delete this attachment?')) return;
+
+    try {
+      await api.deleteAttachment(id);
+      await reloadAttachments();
+      setNotice('Attachment deleted successfully');
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  // Close attachment window
+  function closeAttachmentModal() {
+    Object.values(attachmentPreviews).forEach(url => {
+      URL.revokeObjectURL(url);
+    });
+
+    setAttachmentPreviews({});
+    setAttachmentTarget(null);
+    setAttachments([]);
+    setAttachmentFile(null);
+    setShowAttachmentModal(false);
   }
 
   async function editProject(project) {
@@ -248,30 +632,31 @@ const [issueForm, setIssueForm] = useState(EMPTY_ISSUE);
     }
   }
 
-  function showTasks(status = '') {
-    setFilters(current => ({
-      ...current,
-      status,
-      search: '',
-      employee_id: '',
-      project_id: '',
-      sort_by: 'created_at',
-      order: 'desc'
-    }));
-    setPage('Tasks');
-  }
-
-  function showProjectTasks(projectId) {
+  function openTasks(overrides = {}) {
     setFilters(current => ({
       ...current,
       status: '',
       search: '',
       employee_id: '',
-      project_id: String(projectId),
+      project_id: '',
       sort_by: 'created_at',
-      order: 'desc'
+      order: 'desc',
+      ...overrides
     }));
     setPage('Tasks');
+  }
+
+  function showTasks(status = '') {
+    openTasks({ status });
+  }
+
+  function showProjectTasks(projectId) {
+    openTasks({ project_id: String(projectId) });
+  }
+
+  function showEmployeeTasks(employeeId) {
+    setProfileId(null);
+    openTasks({ employee_id: String(employeeId) });
   }
 
   const totalTasks = Number(dashboard.total_tasks || 0);
@@ -290,12 +675,41 @@ const [issueForm, setIssueForm] = useState(EMPTY_ISSUE);
     const done = projectTasks.filter(task => task.status === 'Completed').length;
     return { ...project, taskCount: projectTasks.length, done, progress: projectTasks.length ? Math.round(done / projectTasks.length * 100) : 0 };
   }).sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 6);
-  const projectCards = projects.map(project => {
-    const related = allTasks.filter(task => Number(task.project_id) === Number(project.id));
-    const done = related.filter(task => task.status === 'Completed').length;
-    const active = related.filter(task => task.status === 'In Progress').length;
-    return { ...project, taskCount: related.length, done, active, progress: related.length ? Math.round(done / related.length * 100) : 0 };
-  }).filter(project => `${project.name} ${project.description || ''}`.toLowerCase().includes(projectSearch.trim().toLowerCase()));
+  const projectSource =
+  projectView === 'archived'
+    ? archivedProjects
+    : projectView === 'all'
+      ? [...projects, ...archivedProjects]
+      : projects;
+
+  const projectCards = projectSource.map(project => {
+    const related = allTasks.filter(
+      task => Number(task.project_id) === Number(project.id)
+    );
+
+    const done = related.filter(
+      task => task.status === 'Completed'
+    ).length;
+
+    const active = related.filter(
+      task => task.status === 'In Progress'
+    ).length;
+
+    return {
+      ...project,
+      taskCount: related.length,
+      done,
+      active,
+      progress: related.length
+        ? Math.round(done / related.length * 100)
+        : 0
+    };
+  }).filter(project =>
+    `${project.name} ${project.description || ''}`
+      .toLowerCase()
+      .includes(projectSearch.trim().toLowerCase())
+  );
+
   const projectTaskCount = allTasks.length;
   const employeeDistribution = dashboard.employee_distribution || [];
   const maxEmployeeTasks = Math.max(
@@ -334,27 +748,13 @@ const [issueForm, setIssueForm] = useState(EMPTY_ISSUE);
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
-  function showEmployeeTasks(employeeId) {
-    setFilters(current => ({
-      ...current,
-      status: '',
-      search: '',
-      employee_id: String(employeeId),
-      project_id: '',
-      sort_by: 'created_at',
-      order: 'desc'
-    }));
-    setProfileId(null);
-    setPage('Tasks');
-  }
-
   return (
     <div className="layout">
       <aside className="sidebar">
         <div className="brand-mark">W</div>
         <h2>WorkBoard</h2>
         <p>WORKSPACE</p>
-        {['Dashboard', 'Projects', 'Tasks', 'Employees', 'Issues'].map(item => (
+        {['Dashboard', 'Projects', 'Tasks', 'Employees'].map(item => (
           <button
             key={item}
             className={page === item ? 'selected' : ''}
@@ -362,10 +762,9 @@ const [issueForm, setIssueForm] = useState(EMPTY_ISSUE);
           >
             <span className="nav-dot">{{
               Dashboard: '▦',
-Projects: '▣',
-Tasks: '✓',
-Employees: '♙',
-Issues: '⚠'
+              Projects: '▣',
+              Tasks: '✓',
+              Employees: '♙'
             }[item]}</span>
             {item}
           </button>
@@ -377,7 +776,7 @@ Issues: '⚠'
       </aside>
 
       <main className="content">
-                <button className="logout-button" onClick={onLogout}>Log out</button>
+        <button className="logout-button" onClick={onLogout}>Log out</button>
         <header>
           <div>
             <span>WORKSPACE / {page.toUpperCase()}</span>
@@ -389,12 +788,26 @@ Issues: '⚠'
             </p>
           </div>
           <div className="header-actions">
-          <button className="theme-toggle" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
-            {theme === 'dark' ? '☀️ Light' : '🌙 Dark'}
-          </button>
-          <div className="profile-chip"><span>{(user?.username || 'A').charAt(0).toUpperCase()}</span><div><b>{user?.username || 'Admin'}</b><small>Administrator</small></div></div>
+            <NotificationBell
+              unreadCount={unreadCount}
+              onClick={() => setShowNotifications(!showNotifications)}
+            />
+            <button className="theme-toggle" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
+              {theme === 'dark' ? '☀️ Light' : '🌙 Dark'}
+            </button>
+            <div className="profile-chip"><span>{(user?.username || 'A').charAt(0).toUpperCase()}</span><div><b>{user?.username || 'Admin'}</b><small>Administrator</small></div></div>
           </div>
         </header>
+
+        {showNotifications && (
+          <NotificationPanel
+            notifications={notifications}
+            unreadCount={unreadCount}
+            onMarkAllRead={markAllRead}
+            onMarkRead={markRead}
+            onDelete={deleteNotification}
+          />
+        )}
 
         <div className="toasts">
           {notice && <div className="toast notice" role="status"><span>✅ {notice}</span><button aria-label="Close message" onClick={() => setNotice('')}>×</button><i /></div>}
@@ -406,30 +819,28 @@ Issues: '⚠'
             <div className="hero">
               <div>
                 <h2>{greeting} 👋</h2>
-                {/* <p>{totalTasks ? `${completed} of ${totalTasks} tasks are done. ${inProgress} in progress and ${pending} waiting.` : 'Create a project and add your first task to get started.'}</p> */}
-<div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-  <button
-    className="hero-button"
-    onClick={() => navigateToPage('Projects')}
-  >
-    ＋ New project
-  </button>
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                  <button
+                    className="hero-button"
+                    onClick={() => navigateToPage('Projects')}
+                  >
+                    ＋ New project
+                  </button>
 
-  <button
-    className="hero-button"
-    onClick={() => navigateToPage('Tasks')}
-  >
-    ＋ New task
-  </button>
+                  <button
+                    className="hero-button"
+                    onClick={() => navigateToPage('Tasks')}
+                  >
+                    ＋ New task
+                  </button>
 
-  <button
-    className="hero-button"
-    onClick={() => navigateToPage('Employees')}
-  >
-    ＋ New employee
-  </button>
-</div>
-
+                  <button
+                    className="hero-button"
+                    onClick={() => navigateToPage('Employees')}
+                  >
+                    ＋ New employee
+                  </button>
+                </div>
               </div>
               <div className="hero-team">
                 <Ring value={completionRate} label="complete" />
@@ -543,8 +954,6 @@ Issues: '⚠'
                 )}
               </Panel>
             </div>
-
-           
           </section>
         )}
 
@@ -552,7 +961,9 @@ Issues: '⚠'
           <section className="workspace-page projects-page">
             <div className="workspace-hero project-hero">
               <div><span className="eyebrow">WORKSPACE / PROJECTS</span><h2>Build something great.</h2><p>Organise your work, monitor delivery and keep every project moving.</p></div>
-              <button className="primary" onClick={() => document.getElementById('project-create-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>＋ Create project</button>
+              <button className="primary" onClick={() => setShowProjectModal(true)}>
+                ＋ Create project
+              </button>
             </div>
             <div className="workspace-stats project-stats">
               <button className="workspace-stat stat-blue" onClick={() => setProjectSearch('')}><span>All projects</span><strong>{projects.length}</strong><small>Across your workspace</small></button>
@@ -561,12 +972,58 @@ Issues: '⚠'
               <button className="workspace-stat stat-orange" onClick={() => showTasks('In Progress')}><span>In progress</span><strong>{inProgress}</strong><small>Tasks currently active</small></button>
             </div>
             <nav className="workspace-tabs" aria-label="Project navigation">
-              <button className="active" onClick={() => setProjectSearch('')}>▦ Overview</button>
-              <button onClick={() => setPage('Tasks')}>✓ Tasks</button>
-              <button onClick={() => setPage('Employees')}>♙ Team</button>
-              <span>Manage your project portfolio</span>
-            </nav>
-            <div className="project-toolbar"><div><h2>Your projects</h2><p>{projectCards.length} project{projectCards.length === 1 ? '' : 's'} shown</p></div><input aria-label="Search projects" placeholder="⌕ Search projects..." value={projectSearch} onChange={e => setProjectSearch(e.target.value)} /></div>
+  <button
+    className={projectView === 'all' ? 'active' : ''}
+    onClick={() => {
+  setProjectView('all');
+  loadArchivedProjects();
+}}
+  >
+    ▦ Overview
+  </button>
+
+  <button onClick={() => setPage('Tasks')}>✓ Tasks</button>
+  <button onClick={() => setPage('Employees')}>♙ Team</button>
+  <button onClick={() => setPage('Issues')}>⚑ Issues</button>
+
+  <button
+    className={projectView === 'active' ? 'active' : ''}
+    onClick={() => setProjectView('active')}
+  >
+    Active Projects
+  </button>
+
+  <button
+    className={projectView === 'archived' ? 'active' : ''}
+    onClick={() => {
+      setProjectView('archived');
+      loadArchivedProjects();
+    }}
+  >
+    Archived Projects
+  </button>
+
+  <span>Manage your project portfolio</span>
+</nav>
+
+            <div className="project-toolbar">
+              <div>
+                <h2>
+  {projectView === 'all'
+    ? 'All projects'
+    : projectView === 'active'
+      ? 'Active projects'
+      : 'Archived projects'}
+</h2>
+                <p>{projectCards.length} project{projectCards.length === 1 ? '' : 's'} shown</p>
+              </div>
+              <input
+                aria-label="Search projects"
+                placeholder="⌕ Search projects..."
+                value={projectSearch}
+                onChange={e => setProjectSearch(e.target.value)}
+              />
+            </div>
             <div className="project-card-grid">
               {projectCards.map(project => (
                 <article className="project-dashboard-card" key={project.id}>
@@ -574,19 +1031,59 @@ Issues: '⚠'
                   <h3>{project.name}</h3><p>{project.description || 'No project description has been added yet.'}</p>
                   <div className="project-card-metrics"><span><b>{project.taskCount}</b> Tasks</span><span><b>{project.done}</b> Completed</span><span><b>{project.active}</b> Active</span></div>
                   <div className="project-card-progress"><div><span>Completion</span><b>{project.progress}%</b></div><div className="progress-track"><i style={{ width: `${project.progress}%` }} /></div></div>
-                  <div className="project-card-actions"><button className="project-open" onClick={() => showProjectTasks(project.id)}>View tasks →</button><button title="Edit project" onClick={() => editProject(project)}>✎</button><button className="project-delete" title="Delete project" onClick={() => removeProject(project.id)}>⌫</button></div>
+                  <div className="project-card-actions">
+                    <button
+                      className="project-open"
+                      onClick={() => showProjectTasks(project.id)}
+                    >
+                      View tasks →
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openAttachments('project', project.id, project.name)}
+                    >
+                      Attachments
+                    </button>
+
+                    {!project.is_archived ? (
+                      <>
+                        <button
+                          title="Edit project"
+                          onClick={() => editProject(project)}
+                        >
+                          ✎
+                        </button>
+
+                        <button
+                          type="button"
+                          title="Archive project"
+                          onClick={() => archiveProject(project.id)}
+                        >
+                          Archive
+                        </button>
+
+                        <button
+                          className="project-delete"
+                          title="Delete project"
+                          onClick={() => removeProject(project.id)}
+                        >
+                          ⌫
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="project-open"
+                        onClick={() => restoreProject(project.id)}
+                      >
+                        Restore
+                      </button>
+                    )}
+                  </div>
                 </article>
               ))}
               {!projectCards.length && <div className="project-empty"><span>▣</span><b>{projects.length ? 'No matching projects' : 'Your workspace starts here'}</b><p>{projects.length ? 'Try another project name.' : 'Create your first project to start organising tasks.'}</p></div>}
-            </div>
-            <div className="two-col project-create-row">
-            <Panel title="Create project" subtitle="Add a new project to your workspace">
-              <form id="project-create-form" onSubmit={submitProject}>
-                <Field label="Project name"><input required maxLength="160" value={projectForm.name} onChange={e => setProjectForm({ ...projectForm, name: e.target.value })} /></Field>
-                <Field label="Description"><textarea value={projectForm.description} onChange={e => setProjectForm({ ...projectForm, description: e.target.value })} /></Field>
-                <button className="primary">Create project</button>
-              </form>
-            </Panel>
             </div>
           </section>
         )}
@@ -617,14 +1114,14 @@ Issues: '⚠'
                 <Field label="Assign employee"><select value={taskForm.employee_id} onChange={e => setTaskForm({ ...taskForm, employee_id: e.target.value })}><option value="">Unassigned</option>{employees.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
                 <Field label="Priority"><select value={taskForm.priority} onChange={e => setTaskForm({ ...taskForm, priority: e.target.value })}>{['Low', 'Medium', 'High'].map(x => <option key={x}>{x}</option>)}</select></Field>
                 <Field label="Description"><input value={taskForm.description} onChange={e => setTaskForm({ ...taskForm, description: e.target.value })} /></Field>
-                <Field label="Status"><select value={taskForm.status} onChange={e => setTaskForm({ ...taskForm, status: e.target.value })}>{['Todo', 'In Progress', 'Completed'].map(x => <option key={x}>{x}</option>)}</select></Field>
+                <Field label="Status"><select value={taskForm.status} onChange={e => setTaskForm({ ...taskForm, status: e.target.value })}>{STATUSES.map(x => <option key={x}>{x}</option>)}</select></Field>
                 <button className="primary">Add task</button>
               </form>
             </Panel>
             <Panel title={`Tasks (${tasks.length})`}>
               <div className="filters">
                 <input placeholder="Search task or keyword" value={filters.search} onChange={e => setFilters({ ...filters, search: e.target.value })} />
-                <select value={filters.status} onChange={e => setFilters({ ...filters, status: e.target.value })}><option value="">All statuses</option>{['Todo', 'In Progress', 'Completed'].map(x => <option key={x}>{x}</option>)}</select>
+                <select value={filters.status} onChange={e => setFilters({ ...filters, status: e.target.value })}><option value="">All statuses</option>{STATUSES.map(x => <option key={x}>{x}</option>)}</select>
                 <select value={filters.project_id} onChange={e => setFilters({ ...filters, project_id: e.target.value })}><option value="">All projects</option>{projects.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
                 <select value={filters.employee_id} onChange={e => setFilters({ ...filters, employee_id: e.target.value })}><option value="">All employees</option>{employees.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
                 <select value={filters.sort_by} onChange={e => setFilters({ ...filters, sort_by: e.target.value })}><option value="created_at">Creation date</option><option value="priority">Priority</option></select>
@@ -632,62 +1129,105 @@ Issues: '⚠'
               </div>
               <div className="view-toggle">
                 {['Board', 'Table'].map(view => (
-                  <button key={view} className={taskView === view ? 'on' : ''} onClick={() => setTaskView(view)}>{view}</button>
+                  <button
+                    key={view}
+                    className={taskView === view ? 'on' : ''}
+                    onClick={() => setTaskView(view)}
+                  >
+                    {view}
+                  </button>
                 ))}
-                <button onClick={() => exportTasksCsv(tasks, employees)} disabled={!tasks.length}>⬇ Export CSV</button>
-                {taskView === 'Board' && <small>Drag a card to another column to change its status</small>}
+
+                <button
+                  onClick={() => exportTasksCsv(tasks, employees)}
+                  disabled={!tasks.length}
+                >
+                  ⬇ Export CSV
+                </button>
+
+                <button
+                  type="button"
+                  className={taskView === 'Kanban' ? 'on' : ''}
+                  onClick={() => setTaskView('Kanban')}
+                >
+                  ▦ Kanban Board
+                </button>
+
+                {taskView === 'Kanban' && (
+                  <small>Drag and drop cards between columns to change their status.</small>
+                )}
               </div>
-              {taskView === 'Board'
-                ? <TaskBoard tasks={tasks} employees={employees} onUpdate={updateTask} onDelete={removeTask} />
-                : <TaskTable tasks={tasks} employees={employees} onUpdate={updateTask} onDelete={removeTask} />}
+
+              {taskView === 'Table' ? (
+                <TaskTable
+                  tasks={tasks}
+                  employees={employees}
+                  onUpdate={updateTask}
+                  onDelete={removeTask}
+                  onAttachments={task =>
+                    openAttachments('task', task.id, task.title)
+                  }
+                />
+              ) : (
+                <TaskBoard
+                  tasks={tasks}
+                  employees={employees}
+                  onUpdate={updateTask}
+                  onDelete={removeTask}
+                  onAttachments={task =>
+                    openAttachments('task', task.id, task.title)
+                  }
+                  enableDragDrop={taskView === 'Kanban'}
+                />
+              )}
             </Panel>
           </section>
         )}
 
         {page === 'Employees' && (
-  <section className="people-page">
-    <Panel title="Add employee" subtitle="The card on the right previews the new profile">
-      <div className="add-row">
-        <form onSubmit={submitEmployee}>
-          <Field label="Employee name">
-            <input
-              required
-              value={employeeForm.name}
-              onChange={e => setEmployeeForm({ ...employeeForm, name: e.target.value })}
-            />
-          </Field>
+          <section className="people-page">
+            <Panel title="Add employee" subtitle="The card on the right previews the new profile">
+              <div className="add-row">
+                <form onSubmit={submitEmployee}>
+                  <Field label="Employee name">
+                    <input
+                      required
+                      value={employeeForm.name}
+                      onChange={e => setEmployeeForm({ ...employeeForm, name: e.target.value })}
+                    />
+                  </Field>
 
-          <Field label="Email">
-            <input
-              type="email"
-              value={employeeForm.email}
-              onChange={e => setEmployeeForm({ ...employeeForm, email: e.target.value })}
-            />
-          </Field>
+                  <Field label="Email">
+                    <input
+                      type="email"
+                      value={employeeForm.email}
+                      onChange={e => setEmployeeForm({ ...employeeForm, email: e.target.value })}
+                    />
+                  </Field>
 
-          <Field label="Password (8 or more characters)">
-            <input
-              type="password"
-              required
-              minLength="8"
-              autoComplete="new-password"
-              value={employeeForm.password}
-              onChange={e =>
-                setEmployeeForm({ ...employeeForm, password: e.target.value })
-              }
-            />
-          </Field>
+                  <Field label="Password (8 or more characters)">
+                    <input
+                      type="password"
+                      required
+                      minLength="8"
+                      autoComplete="new-password"
+                      value={employeeForm.password}
+                      onChange={e =>
+                        setEmployeeForm({ ...employeeForm, password: e.target.value })
+                      }
+                    />
+                  </Field>
 
-          <button className="primary">Add employee</button>
-        </form>
+                  <button className="primary">Add employee</button>
+                </form>
 
-        <div className="preview-card">
-          <Avatar name={previewName || '?'} large />
-          <b>{previewName || 'New teammate'}</b>
-          <span>{employeeForm.email || 'email@company.com'}</span>
-        </div>
-      </div>
-    </Panel>
+                <div className="preview-card">
+                  <Avatar name={previewName || '?'} large />
+                  <b>{previewName || 'New teammate'}</b>
+                  <span>{employeeForm.email || 'email@company.com'}</span>
+                </div>
+              </div>
+            </Panel>
 
             <div className="people-toolbar">
               <h2>Your team ({employees.length})</h2>
@@ -717,7 +1257,7 @@ Issues: '⚠'
           </section>
         )}
 
-                {page === 'Issues' && (
+        {page === 'Issues' && (
           <section className="workspace-page issues-page">
             <div className="workspace-hero">
               <div>
@@ -753,7 +1293,7 @@ Issues: '⚠'
                   />
                 </Field>
 
-                                <Field label="Project">
+                <Field label="Project">
                   <select
                     required
                     value={issueForm.project_id}
@@ -771,7 +1311,7 @@ Issues: '⚠'
                     ))}
                   </select>
                 </Field>
-                                <Field label="Link to task (Optional)">
+                <Field label="Link to task (Optional)">
                   <select
                     value={issueForm.task_id}
                     onChange={e => setIssueForm({
@@ -883,19 +1423,19 @@ Issues: '⚠'
                             </select>
                           </td>
                           <td>
-  <select
-    value={issue.priority}
-    onChange={e => updateIssue(issue.id, {
-      priority: e.target.value
-    })}
-  >
-    {['Critical', 'High', 'Medium', 'Low'].map(priority => (
-      <option key={priority} value={priority}>
-        {priority}
-      </option>
-    ))}
-  </select>
-</td>
+                            <select
+                              value={issue.priority}
+                              onChange={e => updateIssue(issue.id, {
+                                priority: e.target.value
+                              })}
+                            >
+                              {['Critical', 'High', 'Medium', 'Low'].map(priority => (
+                                <option key={priority} value={priority}>
+                                  {priority}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
                           <td>
                             <select
                               value={issue.status}
@@ -914,13 +1454,24 @@ Issues: '⚠'
                             {new Date(issue.created_at).toLocaleDateString()}
                           </td>
                           <td>
-                            <button
-                              className="danger-text"
-                              onClick={() => removeIssue(issue.id)}
-                            >
-                              Delete
-                            </button>
-                          </td>
+  <div className="issue-actions">
+    <button
+      type="button"
+      className="secondary"
+      onClick={() => openIssueDetails(issue)}
+    >
+      View Details
+    </button>
+
+    <button
+      type="button"
+      className="danger-text"
+      onClick={() => removeIssue(issue.id)}
+    >
+      Delete
+    </button>
+  </div>
+</td>
                         </tr>
                       ))}
                     </tbody>
@@ -931,10 +1482,315 @@ Issues: '⚠'
           </section>
         )}
 
-        {profile && (
-          <ProfileDrawer person={profile} onClose={() => setProfileId(null)} onUpdate={updateTask} onViewTasks={() => showEmployeeTasks(profile.id)} />
+
+{selectedIssue && (
+  <div
+    className="issue-details-overlay"
+    onClick={closeIssueDetails}
+  >
+    <div
+      className="issue-details-modal"
+      onClick={e => e.stopPropagation()}
+    >
+      <div className="issue-details-header">
+        <div>
+          <span className="eyebrow">ISSUE DETAILS</span>
+          <h2>{selectedIssue.title}</h2>
+        </div>
+
+        <button
+          type="button"
+          className="project-modal-close"
+          onClick={closeIssueDetails}
+        >
+          ×
+        </button>
+      </div>
+
+      <div className="issue-details-info">
+        <p>
+          <strong>Description:</strong>{' '}
+          {selectedIssue.description || 'No description'}
+        </p>
+        <p>
+          <strong>Status:</strong> {selectedIssue.status}
+        </p>
+        <p>
+          <strong>Priority:</strong> {selectedIssue.priority}
+        </p>
+        <p>
+          <strong>Created:</strong>{' '}
+          {new Date(selectedIssue.created_at).toLocaleString()}
+        </p>
+      </div>
+
+      {loadingIssueDetails ? (
+        <p>Loading issue details...</p>
+      ) : (
+        <>
+          <section className="issue-comments-section">
+            <h3>Comments ({issueComments.length})</h3>
+
+            {issueComments.length === 0 ? (
+              <p>No comments yet.</p>
+            ) : (
+              <div className="issue-comment-list">
+                {issueComments.map(comment => (
+                  <div className="issue-comment" key={comment.id}>
+                    <strong>{comment.username || 'User'}</strong>
+                    <p>{comment.comment}</p>
+                    <small>
+                      {new Date(comment.created_at).toLocaleString()}
+                    </small>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <form onSubmit={submitIssueComment}>
+              <textarea
+                required
+                maxLength="5000"
+                placeholder="Write a comment..."
+                value={commentText}
+                onChange={e => setCommentText(e.target.value)}
+              />
+
+              <button
+                type="submit"
+                className="primary"
+                disabled={submittingComment || !commentText.trim()}
+              >
+                {submittingComment ? 'Adding...' : 'Add Comment'}
+              </button>
+            </form>
+          </section>
+
+          <section className="issue-activity-section">
+            <h3>Activity History ({issueActivities.length})</h3>
+
+            {issueActivities.length === 0 ? (
+              <p>No activity recorded yet.</p>
+            ) : (
+              <div className="issue-activity-list">
+                {issueActivities.map(activity => (
+                  <div className="issue-activity" key={activity.id}>
+                    <strong>
+                      {activity.username || 'System'}
+                    </strong>
+                    <p>{activity.description}</p>
+                    <small>
+                      {new Date(activity.created_at).toLocaleString()}
+                    </small>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </>
+      )}
+    </div>
+  </div>
+)}
+
+
+        {showProjectModal && (
+          <div
+            className="project-modal-overlay"
+            onClick={() => setShowProjectModal(false)}
+          >
+            <div
+              className="project-modal"
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="project-modal-header">
+                <div>
+                  <h2>Create New Project</h2>
+                  <p>Add a new project to your workspace.</p>
+                </div>
+
+                <button
+                  type="button"
+                  className="project-modal-close"
+                  onClick={() => setShowProjectModal(false)}
+                >
+                  ×
+                </button>
+              </div>
+
+              <form onSubmit={submitProject}>
+                <Field label="Project name">
+                  <input
+                    required
+                    maxLength="160"
+                    value={projectForm.name}
+                    onChange={e =>
+                      setProjectForm({
+                        ...projectForm,
+                        name: e.target.value
+                      })
+                    }
+                  />
+                </Field>
+
+                <Field label="Description">
+                  <textarea
+                    value={projectForm.description}
+                    onChange={e =>
+                      setProjectForm({
+                        ...projectForm,
+                        description: e.target.value
+                      })
+                    }
+                  />
+                </Field>
+
+                <div className="project-modal-actions">
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => setShowProjectModal(false)}
+                  >
+                    Cancel
+                  </button>
+
+                  <button type="submit" className="primary">
+                    Create project
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
         )}
-                
+
+        {showAttachmentModal && attachmentTarget && (
+          <div
+            className="attachment-modal-overlay"
+            onClick={closeAttachmentModal}
+          >
+            <div
+              className="attachment-modal"
+              role="dialog"
+              aria-modal="true"
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="attachment-modal-header">
+                <div>
+                  <h2>Attachments</h2>
+                  <p>{attachmentTarget.name}</p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={closeAttachmentModal}
+                >
+                  ×
+                </button>
+              </div>
+
+              <div className="attachment-upload">
+                <label htmlFor="attachment-file">
+                  Choose PDF or image
+                </label>
+
+                <input
+                  id="attachment-file"
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,application/pdf,image/jpeg,image/png,image/gif,image/webp"
+                  onChange={e =>
+                    setAttachmentFile(e.target.files?.[0] || null)
+                  }
+                />
+
+                <small>PDF, JPG, PNG, GIF or WEBP. Maximum 10 MB.</small>
+
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={!attachmentFile || attachmentLoading}
+                  onClick={uploadAttachment}
+                >
+                  Upload attachment
+                </button>
+              </div>
+
+              <div className="attachment-list">
+                <h3>Uploaded files</h3>
+
+                {attachmentLoading && <p>Loading attachments...</p>}
+
+                {!attachmentLoading && attachments.length === 0 && (
+                  <p className="empty">No attachments uploaded yet.</p>
+                )}
+
+                {attachments.map(item => (
+                  <div className="attachment-item" key={item.id}>
+                    <div className="attachment-details">
+                      <strong>{item.original_filename}</strong>
+                      <small>
+                        {(item.file_size / (1024 * 1024)).toFixed(2)} MB
+                        {' · '}
+                        {new Date(item.created_at).toLocaleDateString()}
+                      </small>
+                    </div>
+
+                    <div className="attachment-actions">
+                      {item.content_type.startsWith('image/') && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            attachmentPreviews[item.id]
+                              ? setAttachmentPreviews(current => {
+                                  const next = { ...current };
+                                  URL.revokeObjectURL(next[item.id]);
+                                  delete next[item.id];
+                                  return next;
+                                })
+                              : previewAttachment(item)
+                          }
+                        >
+                          {attachmentPreviews[item.id] ? 'Hide preview' : 'Preview'}
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => downloadAttachment(item)}
+                      >
+                        Download
+                      </button>
+
+                      <button
+                        type="button"
+                        className="danger-text"
+                        onClick={() => deleteAttachment(item.id)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+
+                    {attachmentPreviews[item.id] && (
+                      <img
+                        className="attachment-preview"
+                        src={attachmentPreviews[item.id]}
+                        alt={item.original_filename}
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {profile && (
+          <ProfileDrawer
+            person={profile}
+            onClose={() => setProfileId(null)}
+            onUpdate={updateTask}
+            onViewTasks={() => showEmployeeTasks(profile.id)}
+          />
+        )}
       </main>
     </div>
   );
@@ -984,7 +1840,13 @@ function Stat({ label, value, icon, tone, onClick, detail }) {
 function Empty() {
   return <p className="empty">No records found yet.</p>;
 }
-function TaskTable({ tasks, employees, onUpdate, onDelete }) {
+function TaskTable({
+  tasks,
+  employees,
+  onUpdate,
+  onDelete,
+  onAttachments
+}) {
   if (!tasks.length) return <Empty />;
   return (
     <div className="table-wrap">
@@ -996,9 +1858,23 @@ function TaskTable({ tasks, employees, onUpdate, onDelete }) {
             <td>{task.project_name}</td>
             <td><select value={task.employee_id ?? ''} onChange={e => onUpdate(task.id, { employee_id: e.target.value ? Number(e.target.value) : null })}><option value="">Unassigned</option>{employees.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></td>
             <td><span className={`priority ${(task.priority || 'medium').toLowerCase()}`}>{task.priority}</span></td>
-            <td><select value={task.status} onChange={e => onUpdate(task.id, { status: e.target.value })}>{['Todo', 'In Progress', 'Completed'].map(x => <option key={x}>{x}</option>)}</select></td>
+            <td><select value={task.status} onChange={e => onUpdate(task.id, { status: e.target.value })}>{STATUSES.map(x => <option key={x}>{x}</option>)}</select></td>
             <td>{new Date(task.created_at).toLocaleDateString()}</td>
-            <td><button className="danger-text" onClick={() => onDelete(task.id)}>Delete</button></td>
+            <td>
+              <button
+                type="button"
+                onClick={() => onAttachments(task)}
+              >
+                Attachments
+              </button>
+
+              <button
+                className="danger-text"
+                onClick={() => onDelete(task.id)}
+              >
+                Delete
+              </button>
+            </td>
           </tr>
         ))}</tbody>
       </table>
@@ -1006,7 +1882,6 @@ function TaskTable({ tasks, employees, onUpdate, onDelete }) {
   );
 }
 
-const STATUSES = ['Todo', 'In Progress', 'Completed'];
 function csvCell(value) {
   let text = String(value ?? '');
   // Stops Excel from running user-typed text as a formula
@@ -1075,41 +1950,115 @@ function ProfileDrawer({ person, onClose, onUpdate, onViewTasks }) {
     </div>
   );
 }
-function TaskBoard({ tasks, employees, onUpdate, onDelete }) {
+function TaskBoard({
+  tasks,
+  employees,
+  onUpdate,
+  onDelete,
+  onAttachments,
+  enableDragDrop = false
+}) {
   const [over, setOver] = useState('');
+
   function drop(e, status) {
     e.preventDefault();
     setOver('');
-    const task = tasks.find(item => String(item.id) === e.dataTransfer.getData('text/plain'));
-    if (task && task.status !== status) onUpdate(task.id, { status });
+
+    if (!enableDragDrop) return;
+
+    const task = tasks.find(
+      item => String(item.id) === e.dataTransfer.getData('text/plain')
+    );
+
+    if (task && task.status !== status) {
+      onUpdate(task.id, { status });
+    }
   }
+
   return (
     <div className="board">
       {STATUSES.map(status => {
         const column = tasks.filter(task => task.status === status);
+
         return (
-          <div key={status} className={`column ${over === status ? 'over' : ''}`} onDragOver={e => { e.preventDefault(); setOver(status); }} onDragLeave={() => setOver('')} onDrop={e => drop(e, status)}>
-            <h3>{status}<span>{column.length}</span></h3>
+          <div
+            key={status}
+            className={`column ${enableDragDrop && over === status ? 'over' : ''}`}
+            onDragOver={enableDragDrop ? e => {
+              e.preventDefault();
+              setOver(status);
+            } : undefined}
+            onDragLeave={enableDragDrop ? () => setOver('') : undefined}
+            onDrop={enableDragDrop ? e => drop(e, status) : undefined}
+          >
+            <h3>
+              {status}
+              <span>{column.length}</span>
+            </h3>
+
             {column.map(task => (
-              <article className="task-card" key={task.id} draggable onDragStart={e => e.dataTransfer.setData('text/plain', String(task.id))}>
-                <span className={`priority ${(task.priority || 'medium').toLowerCase()}`}>{task.priority}</span>
+              <article
+                className="task-card"
+                key={task.id}
+                draggable={enableDragDrop}
+                onDragStart={enableDragDrop ? e => {
+                  e.dataTransfer.setData('text/plain', String(task.id));
+                } : undefined}
+              >
+                <span className={`priority ${(task.priority || 'medium').toLowerCase()}`}>
+                  {task.priority}
+                </span>
+
                 <b>{task.title}</b>
+
                 {task.description && <p>{task.description}</p>}
+
                 <small>{task.project_name}</small>
-                <select aria-label={`Assignee of ${task.title}`} value={task.employee_id ?? ''} onChange={e => onUpdate(task.id, { employee_id: e.target.value ? Number(e.target.value) : null })}><option value="">Unassigned</option>{employees.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
-                <select aria-label={`Status of ${task.title}`} value={task.status} onChange={e => onUpdate(task.id, { status: e.target.value })}>{STATUSES.map(x => <option key={x}>{x}</option>)}</select>
-                <button className="danger-text" onClick={() => onDelete(task.id)}>Delete</button>
+
+                <select
+                  aria-label={`Assignee of ${task.title}`}
+                  value={task.employee_id ?? ''}
+                  onChange={e => onUpdate(task.id, {
+                    employee_id: e.target.value ? Number(e.target.value) : null
+                  })}
+                >
+                  <option value="">Unassigned</option>
+                  {employees.map(x => (
+                    <option key={x.id} value={x.id}>{x.name}</option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label={`Status of ${task.title}`}
+                  value={task.status}
+                  onChange={e => onUpdate(task.id, { status: e.target.value })}
+                >
+                  {STATUSES.map(x => <option key={x}>{x}</option>)}
+                </select>
+
+                <button
+                  type="button"
+                  onClick={() => onAttachments(task)}
+                >
+                  Attachments
+                </button>
+
+                <button
+                  className="danger-text"
+                  onClick={() => onDelete(task.id)}
+                >
+                  Delete
+                </button>
               </article>
             ))}
-            {!column.length && <p className="empty">Drop tasks here</p>}
+
+            {!column.length && <p className="empty">No tasks</p>}
           </div>
         );
       })}
     </div>
   );
 }
-
-// Authentication wrapper: checks the saved session before showing the application.
 
 // Authentication wrapper: synchronizes login across browser tabs.
 export default function App() {
@@ -1247,10 +2196,6 @@ export default function App() {
   return <DashboardApp user={user} onLogout={handleLogout} />;
 }
 
-
- 
-
-
 function Login({ onLogin }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -1357,6 +2302,16 @@ function Login({ onLogin }) {
 function EmployeeDashboard({ user, onLogout }) {
   const [tasks, setTasks] = useState([]);
   const [issues, setIssues] = useState([]);
+    // Employee dashboard navigation
+  const [activeSection, setActiveSection] = useState('Dashboard');
+
+  // Employee issue details, comments and activity history
+  const [selectedIssue, setSelectedIssue] = useState(null);
+  const [issueComments, setIssueComments] = useState([]);
+  const [issueActivities, setIssueActivities] = useState([]);
+  const [commentText, setCommentText] = useState('');
+  const [loadingIssueDetails, setLoadingIssueDetails] = useState(false);
+  const [submittingComment, setSubmittingComment] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -1364,68 +2319,128 @@ function EmployeeDashboard({ user, onLogout }) {
   const [search, setSearch] = useState('');
   const [activeFilter, setActiveFilter] = useState('All');
   const [expandedTask, setExpandedTask] = useState(null);
-  const [showProfile, setShowProfile] = useState(false);
-  const [notifications, setNotifications] = useState([]);
-const [unreadCount, setUnreadCount] = useState(0);
-const [showNotifications, setShowNotifications] = useState(false);
-const [currentPassword, setCurrentPassword] = useState('');
-const [newPassword, setNewPassword] = useState('');
-const [confirmPassword, setConfirmPassword] = useState('');
-const [passwordMessage, setPasswordMessage] = useState('');
-const [passwordError, setPasswordError] = useState('');
-const [changingPassword, setChangingPassword] = useState(false);
+  const {
+    notifications,
+    unreadCount,
+    showNotifications,
+    setShowNotifications,
+    markAllRead,
+    markRead,
+    deleteNotification
+  } = useNotifications();
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordMessage, setPasswordMessage] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [changingPassword, setChangingPassword] = useState(false);
 
-const [issueForm, setIssueForm] = useState({
-  title: '',
-  description: '',
-  project_id: '',
-  task_id: '',
-  priority: 'Medium'
-});
+  const [issueForm, setIssueForm] = useState(EMPTY_EMPLOYEE_ISSUE);
+  const [submittingIssue, setSubmittingIssue] = useState(false);
+  const [issueError, setIssueError] = useState('');
 
-const [submittingIssue, setSubmittingIssue] = useState(false);
-const [issueError, setIssueError] = useState('');
+  async function handleChangePassword(e) {
+    e.preventDefault();
 
-async function handleChangePassword(e) {
-  e.preventDefault();
+    setPasswordError('');
+    setPasswordMessage('');
 
-  setPasswordError('');
-  setPasswordMessage('');
+    if (newPassword !== confirmPassword) {
+      setPasswordError('New password and confirm password do not match.');
+      return;
+    }
 
-  if (newPassword !== confirmPassword) {
-    setPasswordError('New password and confirm password do not match.');
-    return;
+    if (newPassword.length < 8) {
+      setPasswordError('New password must be at least 8 characters.');
+      return;
+    }
+
+    if (currentPassword === newPassword) {
+      setPasswordError('New password must be different from the current password.');
+      return;
+    }
+
+    try {
+      setChangingPassword(true);
+
+      const result = await api.changePassword({
+        current_password: currentPassword,
+        new_password: newPassword
+      });
+
+      setPasswordMessage(result.message || 'Password changed successfully.');
+
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (err) {
+      setPasswordError(err.message || 'Unable to change password.');
+    } finally {
+      setChangingPassword(false);
+    }
   }
 
-  if (newPassword.length < 8) {
-    setPasswordError('New password must be at least 8 characters.');
-    return;
+
+  async function openIssueDetails(issue) {
+    setSelectedIssue(issue);
+    setIssueComments([]);
+    setIssueActivities([]);
+    setCommentText('');
+    setLoadingIssueDetails(true);
+    setError('');
+
+    try {
+      const [comments, activities] = await Promise.all([
+        api.issueComments(issue.id),
+        api.issueActivity(issue.id)
+      ]);
+
+      setIssueComments(comments);
+      setIssueActivities(activities);
+    } catch (err) {
+      setError(err.message || 'Could not load issue details.');
+    } finally {
+      setLoadingIssueDetails(false);
+    }
   }
 
-  if (currentPassword === newPassword) {
-    setPasswordError('New password must be different from the current password.');
-    return;
+  function closeIssueDetails() {
+    setSelectedIssue(null);
+    setIssueComments([]);
+    setIssueActivities([]);
+    setCommentText('');
   }
 
-  try {
-    setChangingPassword(true);
+  async function submitIssueComment(e) {
+    e.preventDefault();
 
-    const result = await api.changePassword({
-      current_password: currentPassword,
-      new_password: newPassword
-    });
+    const comment = commentText.trim();
 
-    setPasswordMessage(result.message || 'Password changed successfully.');
+    if (!comment || !selectedIssue) return;
 
-    setCurrentPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
-  } catch (err) {
-    setPasswordError(err.message || 'Unable to change password.');
-  } finally {
-    setChangingPassword(false);
+    setSubmittingComment(true);
+    setError('');
+
+    try {
+      await api.addIssueComment(selectedIssue.id, { comment });
+
+      setCommentText('');
+
+      const [comments, activities] = await Promise.all([
+        api.issueComments(selectedIssue.id),
+        api.issueActivity(selectedIssue.id)
+      ]);
+
+      setIssueComments(comments);
+      setIssueActivities(activities);
+      setNotice('Comment added successfully.');
+    } catch (err) {
+      setError(err.message || 'Could not add comment.');
+    } finally {
+      setSubmittingComment(false);
+    }
   }
-}
+
 
   async function loadMyTasks(showRefresh = false) {
     setError('');
@@ -1441,74 +2456,55 @@ async function handleChangePassword(e) {
       setRefreshing(false);
     }
   }
+
   async function loadMyIssues() {
-  try {
-    const records = await api.issues();
-    setIssues(Array.isArray(records) ? records : []);
-  } catch (err) {
-    console.error('Could not load your issues:', err);
+    try {
+      const records = await api.issues();
+      setIssues(Array.isArray(records) ? records : []);
+    } catch (err) {
+      console.error('Could not load your issues:', err);
+    }
   }
-}
+
   async function handleCreateIssue(e) {
-  e.preventDefault();
+    e.preventDefault();
 
-  setIssueError('');
-  setNotice('');
+    setIssueError('');
+    setNotice('');
 
-  if (!issueForm.project_id) {
-    setIssueError('Please select a project.');
-    return;
+    if (!issueForm.project_id) {
+      setIssueError('Please select a project.');
+      return;
+    }
+
+    try {
+      setSubmittingIssue(true);
+
+      const payload = {
+        title: issueForm.title,
+        description: issueForm.description,
+        project_id: Number(issueForm.project_id),
+        task_id: issueForm.task_id
+          ? Number(issueForm.task_id)
+          : null,
+        priority: issueForm.priority
+      };
+
+      await api.createIssue(payload);
+      setIssueForm(EMPTY_EMPLOYEE_ISSUE);
+      await loadMyIssues();
+      setNotice('Issue raised successfully.');
+    } catch (err) {
+      setIssueError(err.message || 'Could not raise the issue.');
+    } finally {
+      setSubmittingIssue(false);
+    }
   }
-
-  try {
-    setSubmittingIssue(true);
-
-    const payload = {
-      title: issueForm.title,
-      description: issueForm.description,
-      project_id: Number(issueForm.project_id),
-      task_id: issueForm.task_id
-        ? Number(issueForm.task_id)
-        : null,
-      priority: issueForm.priority
-    };
-
-    await api.createIssue(payload);
-
-    setIssueForm({
-      title: '',
-      description: '',
-      project_id: '',
-      task_id: '',
-      priority: 'Medium'
-    });
-
-    await loadMyIssues();
-
-    setNotice('Issue raised successfully.');
-  } catch (err) {
-    setIssueError(err.message || 'Could not raise the issue.');
-  } finally {
-    setSubmittingIssue(false);
-  }
-}
-  async function loadNotifications() {
-  try {
-    const records = await api.notifications();
-    const count = await api.unreadNotificationCount();
-
-    setNotifications(Array.isArray(records) ? records : []);
-    setUnreadCount(count.unread_count || 0);
-  } catch (err) {
-    console.error('Could not load notifications:', err);
-  }
-}
 
   useEffect(() => {
-  loadMyTasks();
-  loadMyIssues();
-  loadNotifications();
-}, []);
+    loadMyTasks();
+    loadMyIssues();
+  }, []);
 
   async function changeStatus(taskId, status) {
     setError('');
@@ -1527,9 +2523,9 @@ async function handleChangePassword(e) {
   const pending = tasks.filter(task => task.status === 'Todo').length;
   const progress = tasks.length ? Math.round((completed / tasks.length) * 100) : 0;
   const criticalIssues = issues.filter(issue => issue.priority === 'Critical').length;
-const highIssues = issues.filter(issue => issue.priority === 'High').length;
-const mediumIssues = issues.filter(issue => issue.priority === 'Medium').length;
-const lowIssues = issues.filter(issue => issue.priority === 'Low').length;
+  const highIssues = issues.filter(issue => issue.priority === 'High').length;
+  const mediumIssues = issues.filter(issue => issue.priority === 'Medium').length;
+  const lowIssues = issues.filter(issue => issue.priority === 'Low').length;
   const filters = [
     { label: 'All', count: tasks.length },
     { label: 'Todo', title: 'To Do', count: pending },
@@ -1543,189 +2539,90 @@ const lowIssues = issues.filter(issue => issue.priority === 'Low').length;
       .some(value => String(value || '').toLowerCase().includes(term));
     return matchesFilter && matchesSearch;
   });
-
-  if (showProfile) {
   return (
-    <div className="employee-page">
-      <header className="employee-header">
+  <div className="employee-layout">
+    <aside className="employee-sidebar">
+      <div className="employee-sidebar-brand">
+        <span>W</span>
         <div>
-          <div className="employee-brand"><span>W</span> WorkBoard</div>
-          <p>My Profile</p>
+          <b>WorkBoard</b>
+          <small>Employee Workspace</small>
         </div>
+      </div>
 
-        <button
-          className="employee-logout"
-          type="button"
-          onClick={() => setShowProfile(false)}
-        >
-          ← Back to Workspace
-        </button>
-      </header>
+      <nav className="employee-sidebar-nav">
+        {[
+          { label: 'Dashboard', icon: '▦' },
+          { label: 'My Tasks', icon: '☷' },
+          { label: 'Raise Issue', icon: '⚑' },
+          { label: 'My Issues', icon: '◉' },
+          { label: 'Profile', icon: '♙' }
+        ].map(item => (
+          <button
+            key={item.label}
+            type="button"
+            className={activeSection === item.label ? 'active' : ''}
+            onClick={() => {
+              setActiveSection(item.label);
+              if (item.label === 'Profile') {
+                setPasswordMessage('');
+                setPasswordError('');
+              }
+            }}
+          >
+            <span>{item.icon}</span>
+            {item.label}
+          </button>
+        ))}
+      </nav>
+    </aside>
 
-      <main className="employee-main">
-        <section className="employee-profile-section">
-          <h1>My Profile</h1>
-          <p>Manage your personal account and security settings.</p>
-
-          <div className="employee-profile-details">
-            <p><strong>Employee name:</strong> {user.name || user.username}</p>
-            <p><strong>Username:</strong> {user.username}</p>
-            <p><strong>Role:</strong> Employee</p>
-          </div>
-
-          <form onSubmit={handleChangePassword}>
-            <h2>Change Password</h2>
-
-            <label>
-              Current password
-              <input type="password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} required />
-            </label>
-
-            <label>
-              New password
-              <input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} minLength={8} required />
-            </label>
-
-            <label>
-              Confirm new password
-              <input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} minLength={8} required />
-            </label>
-
-            {passwordError && <p className="employee-error">{passwordError}</p>}
-            {passwordMessage && <p className="employee-notice">{passwordMessage}</p>}
-
-            <button type="submit" disabled={changingPassword}>
-              {changingPassword ? 'Changing password...' : 'Update password'}
-            </button>
-          </form>
-        </section>
-      </main>
-    </div>
-  );
-}
-
-return (
-    <div className="employee-page">
+    <div className="employee-workspace">
       <header className="employee-header">
         <div>
           <div className="employee-brand"><span>W</span> WorkBoard</div>
           <p>Employee workspace</p>
         </div>
         <div className="employee-header-right">
-          <div className="employee-header-right">
- <div className="employee-user-chip">
-  <span className="employee-avatar">
-    {(user.name || user.username || 'E').charAt(0).toUpperCase()}
-  </span>
-  <span>
-    <small>Signed in as</small>
-    <b>{user.name || user.username}</b>
-  </span>
-</div>
+          <div className="employee-user-chip">
+            <span className="employee-avatar">
+              {(user.name || user.username || 'E').charAt(0).toUpperCase()}
+            </span>
+            <span>
+              <small>Signed in as</small>
+              <b>{user.name || user.username}</b>
+            </span>
+          </div>
 
-<button
-  type="button"
-  className="notification-bell"
-  onClick={() => setShowNotifications(!showNotifications)}
-  title="Notifications"
->
-  🔔
-  {unreadCount > 0 && (
-    <span className="notification-badge">
-      {unreadCount}
-    </span>
-  )}
-</button>
-
-  <button
-    className="employee-logout"
-    type="button"
-    onClick={() => {
-      setShowProfile(true);
-      setPasswordMessage('');
-      setPasswordError('');
-    }}
-  >
-    Profile
-  </button>
-
-  <button className="employee-logout" onClick={onLogout}>
-    Log out <span>↗</span>
-  </button>
-</div>
+          <NotificationBell
+            unreadCount={unreadCount}
+            onClick={() => setShowNotifications(!showNotifications)}
+          />
+          <button className="employee-logout" onClick={onLogout}>
+            Log out <span>↗</span>
+          </button>
         </div>
       </header>
       {showNotifications && (
-        <div className="notification-panel">
-          <div className="notification-panel-header">
-            <h3>Notifications</h3>
-
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                onClick={async () => {
-                  await api.markAllNotificationsRead();
-                  loadNotifications();
-                }}
-              >
-                Mark all as read
-              </button>
-            )}
-          </div>
-
-          {notifications.length === 0 ? (
-            <p className="notification-empty">No notifications yet.</p>
-          ) : (
-            notifications.map((notification) => (
-              <div
-                key={notification.id}
-                className={`notification-item ${notification.is_read ? '' : 'unread'}`}
-              >
-                <p>{notification.message}</p>
-                <small>
-                  {new Date(notification.created_at).toLocaleString()}
-                </small>
-
-                <div className="notification-actions">
-                  {!notification.is_read && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await api.markNotificationRead(notification.id);
-                        loadNotifications();
-                      }}
-                    >
-                      Mark as read
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await api.deleteNotification(notification.id);
-                      loadNotifications();
-                    }}
-                  >
-                    Delete
-                  </button>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
+        <NotificationPanel
+          notifications={notifications}
+          unreadCount={unreadCount}
+          onMarkAllRead={markAllRead}
+          onMarkRead={markRead}
+          onDelete={deleteNotification}
+        />
       )}
 
-      <main className="employee-main">
-        
-        <section className="employee-welcome-row">
-          <div>
+     <main className="employee-main">
+
+  {activeSection === 'Dashboard' && (
+    <>
+      <section className="employee-welcome-row">
+        <div>
             <span className="employee-eyebrow">YOUR WORKSPACE</span>
             <h1>Good to see you, {user.name || user.username} <span>👋</span></h1>
             <p className="employee-intro">Here’s your task overview. Stay focused and keep your work moving.</p>
           </div>
-          <button className="employee-refresh" onClick={() => loadMyTasks(true)} disabled={refreshing || loading}>
-            <span className={refreshing ? 'employee-spin' : ''}>↻</span> {refreshing ? 'Refreshing...' : 'Refresh tasks'}
-          </button>
         </section>
 
         <section className="employee-stats" aria-label="Task summary">
@@ -1741,7 +2638,7 @@ return (
           <div className="employee-progress-foot"><span>{completed} of {tasks.length} tasks completed</span><span>{tasks.length - completed} remaining</span></div>
         </section>
 
-                <section className="employee-stats" aria-label="Issue severity summary">
+        <section className="employee-stats" aria-label="Issue severity summary">
           <div className="employee-stat-card stat-pending">
             <span className="employee-stat-label">Critical Issues</span>
             <strong>{criticalIssues}</strong>
@@ -1766,13 +2663,16 @@ return (
             <small>Lower priority</small>
           </div>
         </section>
+              </>
+    )}
+
 
         {notice && <p className="employee-notice" role="status">✓ {notice}</p>}
         {error && <p className="employee-error" role="alert">{error}</p>}
-
-        <section className="employee-tasks-section">
-          <div className="employee-tasks-heading"><div><h2>My tasks</h2><p>Review your assignments and update their progress.</p></div><span className="employee-task-count">{visibleTasks.length} shown</span></div>
-          <div className="employee-task-toolbar">
+        {activeSection === 'My Tasks' && (
+          <section className="employee-tasks-section">
+            <div className="employee-tasks-heading"><div><h2>My tasks</h2><p>Review your assignments and update their progress.</p></div><span className="employee-task-count">{visibleTasks.length} shown</span></div>
+            <div className="employee-task-toolbar">
             <div className="employee-filter-tabs" role="tablist" aria-label="Filter tasks">
               {filters.map(filter => <button key={filter.label} type="button" role="tab" aria-selected={activeFilter === filter.label} className={activeFilter === filter.label ? 'active' : ''} onClick={() => setActiveFilter(filter.label)}>{filter.title || filter.label}<span>{filter.count}</span></button>)}
             </div>
@@ -1803,184 +2703,553 @@ return (
             </div>
           )}
         </section>
+                )}
 
-        {/* Employee Issue Management */}
-        <section className="employee-tasks-section">
-          <div className="employee-tasks-heading">
+        {activeSection === 'Raise Issue' && (
+  <section className="raise-issue-page">
+
+    <div className="raise-issue-heading">
+      <div>
+        <span className="employee-eyebrow">SUPPORT CENTER</span>
+        <h1>Report an Issue <span>⚑</span></h1>
+        <p>
+          Something not working? Tell us about it and we'll help get it resolved.
+        </p>
+      </div>
+      <div className="raise-issue-heading-icon">🛠️</div>
+    </div>
+
+    <div className="raise-issue-layout">
+
+      <form className="raise-issue-form" onSubmit={handleCreateIssue}>
+
+        <div className="raise-form-title">
+          <div className="raise-form-icon">✎</div>
+          <div>
+            <h2>Issue Information</h2>
+            <p>Provide the details so your team can investigate.</p>
+          </div>
+        </div>
+
+        <div className="raise-form-group">
+          <label htmlFor="employee-issue-title">
+            Issue Title <span>*</span>
+          </label>
+          <input
+            id="employee-issue-title"
+            type="text"
+            value={issueForm.title}
+            onChange={e => setIssueForm({
+              ...issueForm,
+              title: e.target.value
+            })}
+            placeholder="E.g. Unable to access project dashboard"
+            required
+            maxLength={200}
+          />
+          <small>Give your issue a short, meaningful title.</small>
+        </div>
+
+        <div className="raise-form-group">
+          <label htmlFor="employee-issue-description">
+            Description
+          </label>
+          <textarea
+            id="employee-issue-description"
+            value={issueForm.description}
+            onChange={e => setIssueForm({
+              ...issueForm,
+              description: e.target.value
+            })}
+            placeholder="Explain what happened, what you expected and any relevant details..."
+            rows={5}
+          />
+          <small>
+            Include useful information to help your team understand the problem.
+          </small>
+        </div>
+
+        <div className="raise-form-divider" />
+
+        <div className="raise-form-group">
+          <label htmlFor="employee-issue-project">
+            Related Project <span>*</span>
+          </label>
+          <select
+            id="employee-issue-project"
+            value={issueForm.project_id}
+            onChange={e => setIssueForm({
+              ...issueForm,
+              project_id: e.target.value,
+              task_id: ''
+            })}
+            required
+          >
+            <option value="">Choose a project</option>
+
+            {[...new Map(
+              tasks.map(task => [
+                task.project_id,
+                {
+                  id: task.project_id,
+                  name: task.project_name
+                }
+              ])
+            ).values()].map(project => (
+              <option key={project.id} value={project.id}>
+                {project.name || `Project ${project.id}`}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="raise-form-group">
+          <label htmlFor="employee-issue-task">
+            Link to Task <span className="optional-label">OPTIONAL</span>
+          </label>
+          <select
+            id="employee-issue-task"
+            value={issueForm.task_id}
+            onChange={e => setIssueForm({
+              ...issueForm,
+              task_id: e.target.value
+            })}
+          >
+            <option value="">No task linked</option>
+
+            {tasks
+              .filter(task =>
+                String(task.project_id) === String(issueForm.project_id)
+              )
+              .map(task => (
+                <option key={task.id} value={task.id}>
+                  {task.title}
+                </option>
+              ))}
+          </select>
+        </div>
+
+        <div className="raise-form-divider" />
+
+        <div className="raise-form-group">
+          <label>Issue Severity <span>*</span></label>
+          <p className="severity-help">
+            Select how seriously this issue affects your work.
+          </p>
+
+          <div className="severity-selection">
+            {[
+              {
+                value: 'Critical',
+                icon: '🔴',
+                description: 'Urgent attention'
+              },
+              {
+                value: 'High',
+                icon: '🟠',
+                description: 'Major impact'
+              },
+              {
+                value: 'Medium',
+                icon: '🟡',
+                description: 'Moderate impact'
+              },
+              {
+                value: 'Low',
+                icon: '🟢',
+                description: 'Minor impact'
+              }
+            ].map(item => (
+              <button
+                key={item.value}
+                type="button"
+                className={`severity-option ${item.value.toLowerCase()} ${
+                  issueForm.priority === item.value ? 'selected' : ''
+                }`}
+                onClick={() => setIssueForm({
+                  ...issueForm,
+                  priority: item.value
+                })}
+                aria-pressed={issueForm.priority === item.value}
+              >
+                <span className="severity-option-icon">
+                  {item.icon}
+                </span>
+
+                <span className="severity-option-text">
+                  <strong>{item.value}</strong>
+                  <small>{item.description}</small>
+                </span>
+
+                <span className="severity-check">
+                  {issueForm.priority === item.value ? '✓' : ''}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {issueError && (
+          <div className="raise-issue-error">
+            ⚠️ {issueError}
+          </div>
+        )}
+
+        <div className="raise-form-actions">
+          <button
+            type="button"
+            className="raise-reset-button"
+            onClick={() => {
+              setIssueForm(EMPTY_EMPLOYEE_ISSUE);
+              setIssueError('');
+            }}
+            disabled={submittingIssue}
+          >
+            Clear Form
+          </button>
+
+          <button
+            type="submit"
+            className="raise-submit-button"
+            disabled={submittingIssue}
+          >
+            {submittingIssue ? 'Submitting...' : '⚑ Submit Issue'}
+          </button>
+        </div>
+
+      </form>
+
+      <aside className="raise-issue-sidebar">
+
+        <div className="raise-help-card">
+          <div className="raise-help-icon">💡</div>
+          <h3>Before you submit</h3>
+          <p>A few tips to help your team resolve your issue faster.</p>
+
+          <div className="raise-help-item">
+            <span>01</span>
             <div>
-              <h2>Raise an Issue</h2>
-              <p>Report a problem related to your project.</p>
+              <strong>Be specific</strong>
+              <p>Describe exactly what went wrong.</p>
             </div>
           </div>
 
-          <form onSubmit={handleCreateIssue}>
-            <label>
-              Issue title
-              <input
-                type="text"
-                value={issueForm.title}
-                onChange={e => setIssueForm({
-                  ...issueForm,
-                  title: e.target.value
-                })}
-                placeholder="Enter issue title"
-                required
-              />
-            </label>
+          <div className="raise-help-item">
+            <span>02</span>
+            <div>
+              <strong>Select the right project</strong>
+              <p>Connect your issue to the relevant project.</p>
+            </div>
+          </div>
 
-            <label>
-              Description
-              <textarea
-                value={issueForm.description}
-                onChange={e => setIssueForm({
-                  ...issueForm,
-                  description: e.target.value
-                })}
-                placeholder="Describe the issue"
-                rows={4}
-              />
-            </label>
+          <div className="raise-help-item">
+            <span>03</span>
+            <div>
+              <strong>Choose severity carefully</strong>
+              <p>Help your team prioritize the issue.</p>
+            </div>
+          </div>
+        </div>
 
-            <label>
-              Project
-              <select
-                value={issueForm.project_id}
-                onChange={e => setIssueForm({
-                  ...issueForm,
-                  project_id: e.target.value,
-                  task_id: ''
-                })}
-                required
-              >
-                <option value="">Select project</option>
+        <div className="raise-security-card">
+          <span>🔒</span>
+          <div>
+            <strong>Your report matters</strong>
+            <p>
+              Your submitted issue will be available to the relevant project team.
+            </p>
+          </div>
+        </div>
 
-                {[...new Map(
-                  tasks.map(task => [
-                    task.project_id,
-                    {
-                      id: task.project_id,
-                      name: task.project_name
-                    }
-                  ])
-                ).values()].map(project => (
-                  <option key={project.id} value={project.id}>
-                    {project.name || `Project ${project.id}`}
-                  </option>
-                ))}
-              </select>
-            </label>
+      </aside>
 
-            <label>
-              Link to task (Optional)
-              <select
-                value={issueForm.task_id}
-                onChange={e => setIssueForm({
-                  ...issueForm,
-                  task_id: e.target.value
-                })}
-              >
-                <option value="">No task linked</option>
-
-                {tasks
-                  .filter(task =>
-                    String(task.project_id) === String(issueForm.project_id)
-                  )
-                  .map(task => (
-                    <option key={task.id} value={task.id}>
-                      {task.title}
-                    </option>
-                  ))}
-              </select>
-            </label>
-
-            <label>
-              Severity
-              <select
-                value={issueForm.priority}
-                onChange={e => setIssueForm({
-                  ...issueForm,
-                  priority: e.target.value
-                })}
-              >
-                <option value="Critical">Critical</option>
-                <option value="High">High</option>
-                <option value="Medium">Medium</option>
-                <option value="Low">Low</option>
-              </select>
-            </label>
-
-            {issueError && (
-              <p className="employee-error">{issueError}</p>
-            )}
-
-            <button type="submit" disabled={submittingIssue}>
-              {submittingIssue ? 'Submitting...' : 'Raise Issue'}
-            </button>
-          </form>
-        </section>
+    </div>
+  </section>
+)}
 
         {/* Employee's Issues */}
-        <section className="employee-tasks-section">
-          <div className="employee-tasks-heading">
-            <div>
-              <h2>My Issues</h2>
-              <p>Track issues reported by you or assigned to you.</p>
-            </div>
-            <span className="employee-task-count">
-              {issues.length} issues
-            </span>
-          </div>
+{activeSection === 'My Issues' && (
+  <section className="my-issues-page">
 
-          {issues.length === 0 ? (
-            <div className="employee-empty">
-              <h3>No issues found</h3>
-              <p>You have not reported or received any issues.</p>
-            </div>
-          ) : (
-            <div className="employee-task-list">
-              {issues.map(issue => (
-                <article className="employee-task-card" key={issue.id}>
-                  <div className="employee-task-info">
-                    <div className="employee-task-tags">
-                      <span className={`priority ${(issue.priority || 'medium').toLowerCase()}`}>
-                        {issue.priority} severity
-                      </span>
+    <div className="my-issues-heading">
+      <div>
+        <span className="employee-eyebrow">ISSUE TRACKER</span>
+        <h1>My Issues</h1>
+        <p>Track and manage issues reported by you or assigned to you.</p>
+      </div>
 
-                      <span className="employee-status-pill">
-                        {issue.status}
-                      </span>
-                    </div>
+      <div className="my-issues-count">
+        <strong>{issues.length}</strong>
+        <span>Total Issues</span>
+      </div>
+    </div>
 
-                    <h3>{issue.title}</h3>
+    {issues.length === 0 ? (
+      <div className="my-issues-empty">
+        <div>◉</div>
+        <h3>No issues found</h3>
+        <p>You have not reported or received any issues yet.</p>
+        <button
+          type="button"
+          onClick={() => setActiveSection('Raise Issue')}
+        >
+          + Raise an Issue
+        </button>
+      </div>
+    ) : (
+      <div className="my-issues-grid">
+        {issues.map(issue => {
+          const projectName =
+            tasks.find(task =>
+              Number(task.project_id) === Number(issue.project_id)
+            )?.project_name || `Project ${issue.project_id}`;
 
-                    <p>{issue.description || 'No description provided.'}</p>
+          const linkedTask = issue.task_id
+            ? tasks.find(task =>
+                Number(task.id) === Number(issue.task_id)
+              )?.title || `Task ${issue.task_id}`
+            : 'No task linked';
 
-                    <small>
-                      Project: {
-                        tasks.find(task =>
-                          Number(task.project_id) === Number(issue.project_id)
-                        )?.project_name || `Project ${issue.project_id}`
-                      }
-                    </small>
+          return (
+            <article className="my-issue-card" key={issue.id}>
+              <div className="my-issue-card-top">
+                <span className="my-issue-id">
+                  ISSUE #{issue.id}
+                </span>
 
-                    <small>
-                      Linked task: {
-                        issue.task_id
-                          ? tasks.find(task =>
-                              Number(task.id) === Number(issue.task_id)
-                            )?.title || `Task ${issue.task_id}`
-                          : 'No task linked'
-                      }
-                    </small>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-        </section>
+                <span className={`my-issue-severity ${(issue.priority || 'medium').toLowerCase()}`}>
+                  {issue.priority || 'Medium'}
+                </span>
+              </div>
 
-        <footer className="employee-footer">WorkBoard <span>·</span> Your work, organized.</footer>
+              <h3>{issue.title}</h3>
+
+              <p className="my-issue-description">
+                {issue.description || 'No description provided.'}
+              </p>
+
+              <div className="my-issue-status-row">
+                <span className="my-issue-label">Current Status</span>
+                <span className={`my-issue-status ${(issue.status || 'open').toLowerCase().replace(/\s+/g, '-')}`}>
+                  {issue.status}
+                </span>
+              </div>
+
+              <div className="my-issue-meta">
+                <div>
+                  <span>Project</span>
+                  <strong>{projectName}</strong>
+                </div>
+
+                <div>
+                  <span>Linked Task</span>
+                  <strong>{linkedTask}</strong>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="my-issue-details-button"
+                onClick={() => openIssueDetails(issue)}
+              >
+                View Details →
+              </button>
+            </article>
+          );
+        })}
+      </div>
+    )}
+  </section>
+)}
+
+
+
+{activeSection === 'Profile' && (
+  <section className="employee-profile-section">
+    <div className="employee-profile-heading">
+      <span className="employee-eyebrow">ACCOUNT SETTINGS</span>
+      <h1>My Profile</h1>
+      <p>Manage your personal information and account security.</p>
+    </div>
+
+    <div className="employee-profile-card">
+      <div className="employee-profile-avatar">
+        {(user.name || user.username || 'E').charAt(0).toUpperCase()}
+      </div>
+      <div>
+        <h2>{user.name || user.username}</h2>
+        <p>Employee Account</p>
+      </div>
+    </div>
+
+    <div className="employee-profile-details">
+      <h2>Personal Information</h2>
+      <div>
+        <span>Full Name</span>
+        <strong>{user.name || 'Not available'}</strong>
+      </div>
+      <div>
+        <span>Username</span>
+        <strong>{user.username || 'Not available'}</strong>
+      </div>
+      <div>
+        <span>Account Role</span>
+        <strong>Employee</strong>
+      </div>
+    </div>
+
+    <form className="employee-password-card" onSubmit={handleChangePassword}>
+      <h2>Change Password</h2>
+      <p>Update your password to keep your account secure.</p>
+
+      <label>
+        Current Password
+        <input
+          type="password"
+          value={currentPassword}
+          onChange={e => setCurrentPassword(e.target.value)}
+          placeholder="Enter current password"
+          required
+        />
+      </label>
+
+      <label>
+        New Password
+        <input
+          type="password"
+          value={newPassword}
+          onChange={e => setNewPassword(e.target.value)}
+          placeholder="Enter new password"
+          minLength={8}
+          required
+        />
+      </label>
+
+      <label>
+        Confirm New Password
+        <input
+          type="password"
+          value={confirmPassword}
+          onChange={e => setConfirmPassword(e.target.value)}
+          placeholder="Confirm new password"
+          minLength={8}
+          required
+        />
+      </label>
+
+      {passwordError && <p className="employee-error">{passwordError}</p>}
+      {passwordMessage && <p className="employee-success">{passwordMessage}</p>}
+
+      <button type="submit" disabled={changingPassword}>
+        {changingPassword ? 'Updating...' : 'Update Password'}
+      </button>
+    </form>
+  </section>
+)}
+
+
+{selectedIssue && (
+  <div className="issue-details-overlay" onClick={closeIssueDetails}>
+    <div
+      className="issue-details-modal"
+      onClick={e => e.stopPropagation()}
+    >
+      <div className="issue-details-header">
+        <div>
+          <span className="eyebrow">ISSUE DETAILS</span>
+          <h2>{selectedIssue.title}</h2>
+        </div>
+
+        <button
+          type="button"
+          className="project-modal-close"
+          onClick={closeIssueDetails}
+        >
+          ×
+        </button>
+      </div>
+
+      <div className="issue-details-info">
+        <p>
+          <strong>Description:</strong>{' '}
+          {selectedIssue.description || 'No description'}
+        </p>
+        <p><strong>Status:</strong> {selectedIssue.status}</p>
+        <p><strong>Severity:</strong> {selectedIssue.priority}</p>
+        <p>
+          <strong>Created:</strong>{' '}
+          {new Date(selectedIssue.created_at).toLocaleString()}
+        </p>
+      </div>
+
+      {loadingIssueDetails ? (
+        <p>Loading issue details...</p>
+      ) : (
+        <>
+          <section className="issue-comments-section">
+            <h3>Comments ({issueComments.length})</h3>
+
+            {issueComments.length === 0 ? (
+              <p>No comments yet. Start the discussion.</p>
+            ) : (
+              issueComments.map(comment => (
+                <div className="issue-comment" key={comment.id}>
+                  <strong>{comment.username || 'User'}</strong>
+                  <p>{comment.comment}</p>
+                  <small>
+                    {new Date(comment.created_at).toLocaleString()}
+                  </small>
+                </div>
+              ))
+            )}
+
+            <form onSubmit={submitIssueComment}>
+              <textarea
+                value={commentText}
+                onChange={e => setCommentText(e.target.value)}
+                placeholder="Write your comment..."
+                rows={3}
+                maxLength={5000}
+                required
+              />
+
+              <button
+                type="submit"
+                disabled={submittingComment || !commentText.trim()}
+              >
+                {submittingComment ? 'Adding...' : 'Add Comment'}
+              </button>
+            </form>
+          </section>
+
+          <section className="issue-activity-section">
+            <h3>Activity History ({issueActivities.length})</h3>
+
+            {issueActivities.length === 0 ? (
+              <p>No activity recorded yet.</p>
+            ) : (
+              issueActivities.map(activity => (
+                <div className="issue-activity" key={activity.id}>
+                  <strong>{activity.username || 'System'}</strong>
+                  <p>{activity.description}</p>
+                  <small>
+                    {new Date(activity.created_at).toLocaleString()}
+                  </small>
+                </div>
+              ))
+            )}
+          </section>
+        </>
+      )}
+    </div>
+  </div>
+)}
+
+
+
+<footer className="employee-footer">WorkBoard <span>·</span> Your work, organized.</footer>
       </main>
     </div>
+  </div>
   );
 }

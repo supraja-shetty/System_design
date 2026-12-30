@@ -1,13 +1,16 @@
 from .schemas import (
+    EmployeeCreate,
+    EmployeeOut,
     ProjectCreate,
     ProjectUpdate,
     ProjectOut,
-    EmployeeCreate,
-    EmployeeOut,
     TaskCreate,
     TaskUpdate,
     TaskOut,
     IssueCreate,
     IssueUpdate,
     IssueOut,
+    IssueCommentCreate,
+    IssueCommentOut,
+    IssueActivityOut,
 )
