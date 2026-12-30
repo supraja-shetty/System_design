@@ -6,6 +6,7 @@ from .models import (
     Priority,
     Issue,
     IssueStatus,
+    IssueSeverity,
     User,
     LoginSession,
     Notification,

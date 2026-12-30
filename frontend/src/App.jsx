@@ -16,6 +16,7 @@ const EMPTY_ISSUE = {
   title: '',
   description: '',
   project_id: '',
+  task_id: '',
   assigned_employee_id: '',
   priority: 'Medium'
 };
@@ -156,10 +157,15 @@ const [issueForm, setIssueForm] = useState(EMPTY_ISSUE);
   async function submitTask(e) {
     e.preventDefault();
     const payload = {
-      ...taskForm,
-      project_id: Number(taskForm.project_id),
-      employee_id: taskForm.employee_id ? Number(taskForm.employee_id) : null
-    };
+  ...issueForm,
+  project_id: Number(issueForm.project_id),
+  task_id: issueForm.task_id
+    ? Number(issueForm.task_id)
+    : null,
+  assigned_employee_id: issueForm.assigned_employee_id
+    ? Number(issueForm.assigned_employee_id)
+    : null
+};
     await run(() => api.createTask(payload), 'Task created successfully');
     setTaskForm(EMPTY_TASK);
   }
@@ -747,13 +753,14 @@ Issues: '⚠'
                   />
                 </Field>
 
-                <Field label="Project">
+                                <Field label="Project">
                   <select
                     required
                     value={issueForm.project_id}
                     onChange={e => setIssueForm({
                       ...issueForm,
-                      project_id: e.target.value
+                      project_id: e.target.value,
+                      task_id: ''
                     })}
                   >
                     <option value="">Select project</option>
@@ -762,6 +769,26 @@ Issues: '⚠'
                         {project.name}
                       </option>
                     ))}
+                  </select>
+                </Field>
+                                <Field label="Link to task (Optional)">
+                  <select
+                    value={issueForm.task_id}
+                    onChange={e => setIssueForm({
+                      ...issueForm,
+                      task_id: e.target.value
+                    })}
+                  >
+                    <option value="">No task linked</option>
+                    {tasks
+                      .filter(task =>
+                        String(task.project_id) === String(issueForm.project_id)
+                      )
+                      .map(task => (
+                        <option key={task.id} value={task.id}>
+                          {task.title}
+                        </option>
+                      ))}
                   </select>
                 </Field>
 
@@ -815,6 +842,7 @@ Issues: '⚠'
                       <tr>
                         <th>Issue</th>
                         <th>Project</th>
+                        <th>Linked Task</th>
                         <th>Assigned employee</th>
                         <th>Priority</th>
                         <th>Status</th>
@@ -831,6 +859,11 @@ Issues: '⚠'
                           </td>
                           <td>
                             {projects.find(p => Number(p.id) === Number(issue.project_id))?.name || 'Unknown'}
+                          </td>
+                          <td>
+                            {tasks.find(task =>
+                              Number(task.id) === Number(issue.task_id)
+                            )?.title || 'No task linked'}
                           </td>
                           <td>
                             <select
@@ -856,7 +889,7 @@ Issues: '⚠'
       priority: e.target.value
     })}
   >
-    {['Low', 'Medium', 'High'].map(priority => (
+    {['Critical', 'High', 'Medium', 'Low'].map(priority => (
       <option key={priority} value={priority}>
         {priority}
       </option>
@@ -1323,6 +1356,7 @@ function Login({ onLogin }) {
 
 function EmployeeDashboard({ user, onLogout }) {
   const [tasks, setTasks] = useState([]);
+  const [issues, setIssues] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -1340,6 +1374,17 @@ const [confirmPassword, setConfirmPassword] = useState('');
 const [passwordMessage, setPasswordMessage] = useState('');
 const [passwordError, setPasswordError] = useState('');
 const [changingPassword, setChangingPassword] = useState(false);
+
+const [issueForm, setIssueForm] = useState({
+  title: '',
+  description: '',
+  project_id: '',
+  task_id: '',
+  priority: 'Medium'
+});
+
+const [submittingIssue, setSubmittingIssue] = useState(false);
+const [issueError, setIssueError] = useState('');
 
 async function handleChangePassword(e) {
   e.preventDefault();
@@ -1396,6 +1441,57 @@ async function handleChangePassword(e) {
       setRefreshing(false);
     }
   }
+  async function loadMyIssues() {
+  try {
+    const records = await api.issues();
+    setIssues(Array.isArray(records) ? records : []);
+  } catch (err) {
+    console.error('Could not load your issues:', err);
+  }
+}
+  async function handleCreateIssue(e) {
+  e.preventDefault();
+
+  setIssueError('');
+  setNotice('');
+
+  if (!issueForm.project_id) {
+    setIssueError('Please select a project.');
+    return;
+  }
+
+  try {
+    setSubmittingIssue(true);
+
+    const payload = {
+      title: issueForm.title,
+      description: issueForm.description,
+      project_id: Number(issueForm.project_id),
+      task_id: issueForm.task_id
+        ? Number(issueForm.task_id)
+        : null,
+      priority: issueForm.priority
+    };
+
+    await api.createIssue(payload);
+
+    setIssueForm({
+      title: '',
+      description: '',
+      project_id: '',
+      task_id: '',
+      priority: 'Medium'
+    });
+
+    await loadMyIssues();
+
+    setNotice('Issue raised successfully.');
+  } catch (err) {
+    setIssueError(err.message || 'Could not raise the issue.');
+  } finally {
+    setSubmittingIssue(false);
+  }
+}
   async function loadNotifications() {
   try {
     const records = await api.notifications();
@@ -1410,6 +1506,7 @@ async function handleChangePassword(e) {
 
   useEffect(() => {
   loadMyTasks();
+  loadMyIssues();
   loadNotifications();
 }, []);
 
@@ -1429,6 +1526,10 @@ async function handleChangePassword(e) {
   const inProgress = tasks.filter(task => task.status === 'In Progress').length;
   const pending = tasks.filter(task => task.status === 'Todo').length;
   const progress = tasks.length ? Math.round((completed / tasks.length) * 100) : 0;
+  const criticalIssues = issues.filter(issue => issue.priority === 'Critical').length;
+const highIssues = issues.filter(issue => issue.priority === 'High').length;
+const mediumIssues = issues.filter(issue => issue.priority === 'Medium').length;
+const lowIssues = issues.filter(issue => issue.priority === 'Low').length;
   const filters = [
     { label: 'All', count: tasks.length },
     { label: 'Todo', title: 'To Do', count: pending },
@@ -1640,6 +1741,32 @@ return (
           <div className="employee-progress-foot"><span>{completed} of {tasks.length} tasks completed</span><span>{tasks.length - completed} remaining</span></div>
         </section>
 
+                <section className="employee-stats" aria-label="Issue severity summary">
+          <div className="employee-stat-card stat-pending">
+            <span className="employee-stat-label">Critical Issues</span>
+            <strong>{criticalIssues}</strong>
+            <small>Immediate attention</small>
+          </div>
+
+          <div className="employee-stat-card stat-progress">
+            <span className="employee-stat-label">High Issues</span>
+            <strong>{highIssues}</strong>
+            <small>High priority</small>
+          </div>
+
+          <div className="employee-stat-card stat-total">
+            <span className="employee-stat-label">Medium Issues</span>
+            <strong>{mediumIssues}</strong>
+            <small>Normal attention</small>
+          </div>
+
+          <div className="employee-stat-card stat-completed">
+            <span className="employee-stat-label">Low Issues</span>
+            <strong>{lowIssues}</strong>
+            <small>Lower priority</small>
+          </div>
+        </section>
+
         {notice && <p className="employee-notice" role="status">✓ {notice}</p>}
         {error && <p className="employee-error" role="alert">{error}</p>}
 
@@ -1676,6 +1803,182 @@ return (
             </div>
           )}
         </section>
+
+        {/* Employee Issue Management */}
+        <section className="employee-tasks-section">
+          <div className="employee-tasks-heading">
+            <div>
+              <h2>Raise an Issue</h2>
+              <p>Report a problem related to your project.</p>
+            </div>
+          </div>
+
+          <form onSubmit={handleCreateIssue}>
+            <label>
+              Issue title
+              <input
+                type="text"
+                value={issueForm.title}
+                onChange={e => setIssueForm({
+                  ...issueForm,
+                  title: e.target.value
+                })}
+                placeholder="Enter issue title"
+                required
+              />
+            </label>
+
+            <label>
+              Description
+              <textarea
+                value={issueForm.description}
+                onChange={e => setIssueForm({
+                  ...issueForm,
+                  description: e.target.value
+                })}
+                placeholder="Describe the issue"
+                rows={4}
+              />
+            </label>
+
+            <label>
+              Project
+              <select
+                value={issueForm.project_id}
+                onChange={e => setIssueForm({
+                  ...issueForm,
+                  project_id: e.target.value,
+                  task_id: ''
+                })}
+                required
+              >
+                <option value="">Select project</option>
+
+                {[...new Map(
+                  tasks.map(task => [
+                    task.project_id,
+                    {
+                      id: task.project_id,
+                      name: task.project_name
+                    }
+                  ])
+                ).values()].map(project => (
+                  <option key={project.id} value={project.id}>
+                    {project.name || `Project ${project.id}`}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              Link to task (Optional)
+              <select
+                value={issueForm.task_id}
+                onChange={e => setIssueForm({
+                  ...issueForm,
+                  task_id: e.target.value
+                })}
+              >
+                <option value="">No task linked</option>
+
+                {tasks
+                  .filter(task =>
+                    String(task.project_id) === String(issueForm.project_id)
+                  )
+                  .map(task => (
+                    <option key={task.id} value={task.id}>
+                      {task.title}
+                    </option>
+                  ))}
+              </select>
+            </label>
+
+            <label>
+              Severity
+              <select
+                value={issueForm.priority}
+                onChange={e => setIssueForm({
+                  ...issueForm,
+                  priority: e.target.value
+                })}
+              >
+                <option value="Critical">Critical</option>
+                <option value="High">High</option>
+                <option value="Medium">Medium</option>
+                <option value="Low">Low</option>
+              </select>
+            </label>
+
+            {issueError && (
+              <p className="employee-error">{issueError}</p>
+            )}
+
+            <button type="submit" disabled={submittingIssue}>
+              {submittingIssue ? 'Submitting...' : 'Raise Issue'}
+            </button>
+          </form>
+        </section>
+
+        {/* Employee's Issues */}
+        <section className="employee-tasks-section">
+          <div className="employee-tasks-heading">
+            <div>
+              <h2>My Issues</h2>
+              <p>Track issues reported by you or assigned to you.</p>
+            </div>
+            <span className="employee-task-count">
+              {issues.length} issues
+            </span>
+          </div>
+
+          {issues.length === 0 ? (
+            <div className="employee-empty">
+              <h3>No issues found</h3>
+              <p>You have not reported or received any issues.</p>
+            </div>
+          ) : (
+            <div className="employee-task-list">
+              {issues.map(issue => (
+                <article className="employee-task-card" key={issue.id}>
+                  <div className="employee-task-info">
+                    <div className="employee-task-tags">
+                      <span className={`priority ${(issue.priority || 'medium').toLowerCase()}`}>
+                        {issue.priority} severity
+                      </span>
+
+                      <span className="employee-status-pill">
+                        {issue.status}
+                      </span>
+                    </div>
+
+                    <h3>{issue.title}</h3>
+
+                    <p>{issue.description || 'No description provided.'}</p>
+
+                    <small>
+                      Project: {
+                        tasks.find(task =>
+                          Number(task.project_id) === Number(issue.project_id)
+                        )?.project_name || `Project ${issue.project_id}`
+                      }
+                    </small>
+
+                    <small>
+                      Linked task: {
+                        issue.task_id
+                          ? tasks.find(task =>
+                              Number(task.id) === Number(issue.task_id)
+                            )?.title || `Task ${issue.task_id}`
+                          : 'No task linked'
+                      }
+                    </small>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+
         <footer className="employee-footer">WorkBoard <span>·</span> Your work, organized.</footer>
       </main>
     </div>

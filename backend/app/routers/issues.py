@@ -1,3 +1,4 @@
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -19,9 +20,13 @@ router = APIRouter(prefix="/api/issues", tags=["Issues"])
 
 
 # Send notifications to selected users
-def notify_users(db: Session, user_ids: set[int], message: str,
-                 notification_type: str, issue: Issue):
-
+def notify_users(
+    db: Session,
+    user_ids: set[int],
+    message: str,
+    notification_type: str,
+    issue: Issue
+):
     for user_id in user_ids:
         db.add(Notification(
             user_id=user_id,
@@ -66,8 +71,7 @@ def get_project_user_ids(db: Session, project_id: int) -> set[int]:
 @router.post(
     "",
     status_code=201,
-    response_model=IssueOut,
-    dependencies=[Depends(require_admin)]
+    response_model=IssueOut
 )
 def create_issue(
     payload: IssueCreate,
@@ -78,6 +82,33 @@ def create_issue(
     if not db.get(Project, payload.project_id):
         raise HTTPException(404, "Project not found")
 
+    # Allow employees to raise issues only in their projects
+    if user.role == "employee":
+        project_membership = db.query(Task).filter(
+            Task.project_id == payload.project_id,
+            Task.employee_id == user.employee_id
+        ).first()
+
+        if not project_membership:
+            raise HTTPException(
+                status_code=403,
+                detail="You are not a member of this project"
+            )
+
+    # Validate optional linked task
+    if payload.task_id is not None:
+        task = db.get(Task, payload.task_id)
+
+        if not task:
+            raise HTTPException(404, "Task not found")
+
+        if task.project_id != payload.project_id:
+            raise HTTPException(
+                400,
+                "Selected task does not belong to this project"
+            )
+
+    # Validate assigned employee
     if (
         payload.assigned_employee_id is not None
         and not db.get(Employee, payload.assigned_employee_id)
@@ -127,15 +158,17 @@ def list_issues(
 
     query = db.query(Issue)
 
+    # Employees can view issues assigned to them or reported by them
     if user.role == "employee":
         query = query.filter(
-            Issue.assigned_employee_id == user.employee_id
+            (Issue.assigned_employee_id == user.employee_id) |
+            (Issue.reporter_id == user.id)
         )
 
     return query.order_by(Issue.created_at.desc()).all()
 
 
-# Update an issue
+# Update an issue (admin only)
 @router.put(
     "/{issue_id}",
     response_model=IssueOut,
@@ -157,6 +190,20 @@ def update_issue(
 
     data = payload.model_dump(exclude_unset=True)
 
+    # Validate linked task
+    if data.get("task_id") is not None:
+        task = db.get(Task, data["task_id"])
+
+        if not task:
+            raise HTTPException(404, "Task not found")
+
+        if task.project_id != issue.project_id:
+            raise HTTPException(
+                400,
+                "Selected task does not belong to this issue's project"
+            )
+
+    # Validate assigned employee
     if (
         data.get("assigned_employee_id") is not None
         and not db.get(Employee, data["assigned_employee_id"])
@@ -215,12 +262,15 @@ def update_issue(
     return issue
 
 
-# Delete an issue
+# Delete an issue (admin only)
 @router.delete(
     "/{issue_id}",
     dependencies=[Depends(require_admin)]
 )
-def delete_issue(issue_id: int, db: Session = Depends(get_db)):
+def delete_issue(
+    issue_id: int,
+    db: Session = Depends(get_db)
+):
 
     issue = db.get(Issue, issue_id)
 

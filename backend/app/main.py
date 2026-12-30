@@ -10,11 +10,39 @@ from .routers import projects, tasks, employees, dashboard, auth, notifications,
 
 
 # Run database initialization and admin creation during application startup
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
 
     with engine.begin() as connection:
+        connection.execute(text("""
+            DO $$
+            BEGIN
+                IF NOT EXISTS (
+                    SELECT 1 FROM pg_type WHERE typname = 'issueseverity'
+                ) THEN
+                    CREATE TYPE issueseverity AS ENUM (
+                        'CRITICAL', 'HIGH', 'MEDIUM', 'LOW'
+                    );
+                END IF;
+            END
+            $$;
+        """))
+
+        connection.execute(text("""
+            ALTER TABLE issues
+            ALTER COLUMN priority TYPE issueseverity
+            USING priority::text::issueseverity;
+        """))
+
+        connection.execute(text("""
+            ALTER TABLE issues
+            ADD COLUMN IF NOT EXISTS task_id INTEGER
+            REFERENCES tasks(id) ON DELETE SET NULL
+        """))
+
         connection.execute(text("""
             ALTER TABLE notifications
             ADD COLUMN IF NOT EXISTS related_issue_id INTEGER
@@ -23,6 +51,7 @@ async def lifespan(app: FastAPI):
 
     create_first_admin()
     yield
+
 
 
 # Create the FastAPI application with API documentation details
