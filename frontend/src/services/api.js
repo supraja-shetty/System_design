@@ -12,7 +12,6 @@ export const setToken = (token) => {
   }
 };
 
-
 async function apiRequest(path, options = {}) {
   const token = getToken();
 
@@ -39,6 +38,7 @@ async function apiRequest(path, options = {}) {
 }
 
 export const api = {
+  // Authentication
   login: (data) =>
     apiRequest('/auth/login', {
       method: 'POST',
@@ -46,11 +46,12 @@ export const api = {
     }),
 
   me: () => apiRequest('/auth/me'),
+
   changePassword: (data) =>
-  apiRequest('/auth/change-password', {
-    method: 'POST',
-    body: JSON.stringify(data)
-  }),
+    apiRequest('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
 
   logout: () =>
     apiRequest('/auth/logout', { method: 'POST' }),
@@ -69,8 +70,10 @@ export const api = {
       method: 'DELETE'
     }),
 
+  // Dashboard
   dashboard: () => apiRequest('/dashboard'),
 
+  // Projects
   projects: () => apiRequest('/projects'),
 
   createProject: (data) =>
@@ -86,8 +89,11 @@ export const api = {
     }),
 
   deleteProject: (id) =>
-    apiRequest(`/projects/${id}`, { method: 'DELETE' }),
+    apiRequest(`/projects/${id}`, {
+      method: 'DELETE'
+    }),
 
+  // Employees
   employees: () => apiRequest('/employees'),
 
   createEmployee: (data) =>
@@ -96,6 +102,7 @@ export const api = {
       body: JSON.stringify(data)
     }),
 
+  // Tasks
   tasks: (params = {}) =>
     apiRequest(`/tasks?${new URLSearchParams(params)}`),
 
@@ -111,8 +118,10 @@ export const api = {
       body: JSON.stringify(data)
     }),
 
-    deleteTask: (id) =>
-    apiRequest(`/tasks/${id}`, { method: 'DELETE' }),
+  deleteTask: (id) =>
+    apiRequest(`/tasks/${id}`, {
+      method: 'DELETE'
+    }),
 
   // Notifications
   notifications: () =>
@@ -133,6 +142,27 @@ export const api = {
 
   deleteNotification: (id) =>
     apiRequest(`/notifications/${id}`, {
+      method: 'DELETE'
+    }),
+
+  // Issue Management
+  issues: () =>
+    apiRequest('/issues'),
+
+  createIssue: (data) =>
+    apiRequest('/issues', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+
+  updateIssue: (id, data) =>
+    apiRequest(`/issues/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    }),
+
+  deleteIssue: (id) =>
+    apiRequest(`/issues/${id}`, {
       method: 'DELETE'
     })
 };

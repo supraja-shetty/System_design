@@ -7,4 +7,7 @@ from .schemas import (
     TaskCreate,
     TaskUpdate,
     TaskOut,
+    IssueCreate,
+    IssueUpdate,
+    IssueOut,
 )

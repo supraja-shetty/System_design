@@ -4,14 +4,23 @@ from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .database import Base, engine
 from .models import models
+from sqlalchemy import text
 from .auth import create_first_admin, require_admin
-from .routers import projects, tasks, employees, dashboard, auth, notifications
+from .routers import projects, tasks, employees, dashboard, auth, notifications, issues
 
 
 # Run database initialization and admin creation during application startup
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+
+    with engine.begin() as connection:
+        connection.execute(text("""
+            ALTER TABLE notifications
+            ADD COLUMN IF NOT EXISTS related_issue_id INTEGER
+            REFERENCES issues(id) ON DELETE SET NULL
+        """))
+
     create_first_admin()
     yield
 
@@ -42,10 +51,12 @@ admin_only = [Depends(require_admin)]
 # Register API routes for different application modules
 app.include_router(auth.router)
 app.include_router(notifications.router)
+app.include_router(issues.router)
 app.include_router(projects.router, dependencies=admin_only)
 app.include_router(tasks.router)
 app.include_router(employees.router, dependencies=admin_only)
 app.include_router(dashboard.router, dependencies=admin_only)
+
 
 
 # Provide an endpoint to check whether the API is running

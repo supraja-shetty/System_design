@@ -1,7 +1,7 @@
 # Import datetime, Pydantic validation tools and database model enums
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from ..models import TaskStatus, Priority
+from ..models import TaskStatus, Priority, IssueStatus
 
 
 # Employee creation schema with name validation
@@ -119,3 +119,36 @@ class TaskOut(BaseModel):
     created_at: datetime
     project_name: str
     employee_name: str | None
+
+
+# Issue creation schema
+class IssueCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str | None = None
+    project_id: int
+    assigned_employee_id: int | None = None
+    priority: Priority = Priority.MEDIUM
+
+
+# Issue update schema
+class IssueUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = None
+    assigned_employee_id: int | None = None
+    status: IssueStatus | None = None
+    priority: Priority | None = None
+
+
+# Issue response schema
+class IssueOut(BaseModel):
+    id: int
+    title: str
+    description: str | None
+    status: IssueStatus
+    priority: Priority
+    project_id: int
+    reporter_id: int
+    assigned_employee_id: int | None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)

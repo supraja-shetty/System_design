@@ -12,7 +12,13 @@ const EMPTY_TASK = {
   title: '', description: '', project_id: '', employee_id: '',
   status: 'Todo', priority: 'Medium'
 };
-
+const EMPTY_ISSUE = {
+  title: '',
+  description: '',
+  project_id: '',
+  assigned_employee_id: '',
+  priority: 'Medium'
+};
 function DashboardApp({ onLogout, user }) {
   const [page, setPage] = useState(() => {
   const currentPage = window.location.pathname;
@@ -20,6 +26,7 @@ function DashboardApp({ onLogout, user }) {
   if (currentPage === '/projects') return 'Projects';
   if (currentPage === '/employees') return 'Employees';
   if (currentPage === '/tasks') return 'Tasks';
+  if (currentPage === '/issues') return 'Issues';
 
   return 'Dashboard';
 });
@@ -27,6 +34,8 @@ function DashboardApp({ onLogout, user }) {
   const [projects, setProjects] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [tasks, setTasks] = useState([]);
+  const [issues, setIssues] = useState([]);
+const [issueForm, setIssueForm] = useState(EMPTY_ISSUE);
   const [allTasks, setAllTasks] = useState([]);
   const [projectForm, setProjectForm] = useState(EMPTY_PROJECT);
   const [employeeForm, setEmployeeForm] = useState(EMPTY_EMPLOYEE);
@@ -37,11 +46,12 @@ function DashboardApp({ onLogout, user }) {
   });
   function navigateToPage(pageName) {
     const pages = {
-      Dashboard: '/dashboard',
-      Projects: '/projects',
-      Employees: '/employees',
-      Tasks: '/tasks'
-    };
+  Dashboard: '/dashboard',
+  Projects: '/projects',
+  Employees: '/employees',
+  Tasks: '/tasks',
+  Issues: '/issues'
+};
 
     window.location.href = pages[pageName];
   }
@@ -97,7 +107,16 @@ function DashboardApp({ onLogout, user }) {
     }
   }
 
+  async function loadIssues() {
+  try {
+    setIssues(await api.issues());
+  } catch (err) {
+    setError(err.message);
+  }
+}
+
   useEffect(() => { loadBase(); }, []);
+  useEffect(() => { loadIssues(); }, []);
   useEffect(() => { loadTasks(); }, [
     filters.search, filters.status, filters.employee_id,
     filters.project_id, filters.sort_by, filters.order
@@ -145,15 +164,67 @@ function DashboardApp({ onLogout, user }) {
     setTaskForm(EMPTY_TASK);
   }
 
+  async function submitIssue(e) {
+  e.preventDefault();
+
+  const payload = {
+    ...issueForm,
+    project_id: Number(issueForm.project_id),
+    assigned_employee_id: issueForm.assigned_employee_id
+      ? Number(issueForm.assigned_employee_id)
+      : null
+  };
+
+  try {
+    setError('');
+    setNotice('');
+
+    await api.createIssue(payload);
+    setNotice('Issue created successfully');
+    setIssueForm(EMPTY_ISSUE);
+    await loadIssues();
+  } catch (err) {
+    setError(err.message);
+  }
+}
+
   async function updateTask(id, data) {
     await run(() => api.updateTask(id, data), 'Task updated successfully');
   }
+
+  async function updateIssue(id, data) {
+  try {
+    setError('');
+    setNotice('');
+
+    await api.updateIssue(id, data);
+    setNotice('Issue updated successfully');
+    await loadIssues();
+  } catch (err) {
+    setError(err.message);
+  }
+}
 
   async function removeTask(id) {
     if (window.confirm('Delete this task?')) {
       await run(() => api.deleteTask(id), 'Task deleted');
     }
   }
+
+  async function removeIssue(id) {
+  if (window.confirm('Delete this issue?')) {
+    try {
+      setError('');
+      setNotice('');
+
+      await api.deleteIssue(id);
+      setNotice('Issue deleted successfully');
+      await loadIssues();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+}
 
   async function removeProject(id) {
     if (window.confirm('Delete this project and all its tasks?')) {
@@ -277,14 +348,18 @@ function DashboardApp({ onLogout, user }) {
         <div className="brand-mark">W</div>
         <h2>WorkBoard</h2>
         <p>WORKSPACE</p>
-        {['Dashboard', 'Projects', 'Tasks', 'Employees'].map(item => (
+        {['Dashboard', 'Projects', 'Tasks', 'Employees', 'Issues'].map(item => (
           <button
             key={item}
             className={page === item ? 'selected' : ''}
             onClick={() => navigateToPage(item)}
           >
             <span className="nav-dot">{{
-              Dashboard: '▦', Projects: '▣', Tasks: '✓', Employees: '♙'
+              Dashboard: '▦',
+Projects: '▣',
+Tasks: '✓',
+Employees: '♙',
+Issues: '⚠'
             }[item]}</span>
             {item}
           </button>
@@ -633,6 +708,193 @@ function DashboardApp({ onLogout, user }) {
                 ))}
               </div>
             )}
+          </section>
+        )}
+
+                {page === 'Issues' && (
+          <section className="workspace-page issues-page">
+            <div className="workspace-hero">
+              <div>
+                <span className="eyebrow">WORKSPACE / ISSUES</span>
+                <h2>Track and resolve issues.</h2>
+                <p>Report problems, assign employees and monitor resolutions.</p>
+              </div>
+            </div>
+
+            <Panel title="Raise a new issue" subtitle="Report a project problem">
+              <form className="issue-form" onSubmit={submitIssue}>
+                <Field label="Issue title">
+                  <input
+                    required
+                    maxLength="200"
+                    placeholder="Enter issue title"
+                    value={issueForm.title}
+                    onChange={e => setIssueForm({
+                      ...issueForm,
+                      title: e.target.value
+                    })}
+                  />
+                </Field>
+
+                <Field label="Description">
+                  <textarea
+                    placeholder="Describe the issue"
+                    value={issueForm.description}
+                    onChange={e => setIssueForm({
+                      ...issueForm,
+                      description: e.target.value
+                    })}
+                  />
+                </Field>
+
+                <Field label="Project">
+                  <select
+                    required
+                    value={issueForm.project_id}
+                    onChange={e => setIssueForm({
+                      ...issueForm,
+                      project_id: e.target.value
+                    })}
+                  >
+                    <option value="">Select project</option>
+                    {projects.map(project => (
+                      <option key={project.id} value={project.id}>
+                        {project.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+
+                <Field label="Assign employee">
+                  <select
+                    value={issueForm.assigned_employee_id}
+                    onChange={e => setIssueForm({
+                      ...issueForm,
+                      assigned_employee_id: e.target.value
+                    })}
+                  >
+                    <option value="">Unassigned</option>
+                    {employees.map(employee => (
+                      <option key={employee.id} value={employee.id}>
+                        {employee.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+
+                <Field label="Priority">
+                  <select
+                    value={issueForm.priority}
+                    onChange={e => setIssueForm({
+                      ...issueForm,
+                      priority: e.target.value
+                    })}
+                  >
+                    <option value="Low">Low</option>
+                    <option value="Medium">Medium</option>
+                    <option value="High">High</option>
+                  </select>
+                </Field>
+
+                <button className="primary" type="submit">
+                  Raise Issue
+                </button>
+              </form>
+            </Panel>
+
+            <Panel
+              title={`Reported Issues (${issues.length})`}
+              subtitle="Manage and track reported problems"
+            >
+              {!issues.length ? (
+                <Empty />
+              ) : (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Issue</th>
+                        <th>Project</th>
+                        <th>Assigned employee</th>
+                        <th>Priority</th>
+                        <th>Status</th>
+                        <th>Created</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {issues.map(issue => (
+                        <tr key={issue.id}>
+                          <td>
+                            <b>{issue.title}</b>
+                            <small>{issue.description || 'No description'}</small>
+                          </td>
+                          <td>
+                            {projects.find(p => Number(p.id) === Number(issue.project_id))?.name || 'Unknown'}
+                          </td>
+                          <td>
+                            <select
+                              value={issue.assigned_employee_id ?? ''}
+                              onChange={e => updateIssue(issue.id, {
+                                assigned_employee_id: e.target.value
+                                  ? Number(e.target.value)
+                                  : null
+                              })}
+                            >
+                              <option value="">Unassigned</option>
+                              {employees.map(employee => (
+                                <option key={employee.id} value={employee.id}>
+                                  {employee.name}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td>
+  <select
+    value={issue.priority}
+    onChange={e => updateIssue(issue.id, {
+      priority: e.target.value
+    })}
+  >
+    {['Low', 'Medium', 'High'].map(priority => (
+      <option key={priority} value={priority}>
+        {priority}
+      </option>
+    ))}
+  </select>
+</td>
+                          <td>
+                            <select
+                              value={issue.status}
+                              onChange={e => updateIssue(issue.id, {
+                                status: e.target.value
+                              })}
+                            >
+                              {['Open', 'In Progress', 'Resolved', 'Closed'].map(status => (
+                                <option key={status} value={status}>
+                                  {status}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td>
+                            {new Date(issue.created_at).toLocaleDateString()}
+                          </td>
+                          <td>
+                            <button
+                              className="danger-text"
+                              onClick={() => removeIssue(issue.id)}
+                            >
+                              Delete
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Panel>
           </section>
         )}
 

@@ -4,6 +4,8 @@ from .models import (
     Task,
     TaskStatus,
     Priority,
+    Issue,
+    IssueStatus,
     User,
     LoginSession,
     Notification,

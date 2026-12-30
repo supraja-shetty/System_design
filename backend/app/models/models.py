@@ -23,6 +23,11 @@ class Priority(str, Enum):
     MEDIUM = "Medium"
     HIGH = "High"
 
+class IssueStatus(str, Enum):
+    OPEN = "Open"
+    IN_PROGRESS = "In Progress"
+    RESOLVED = "Resolved"
+    CLOSED = "Closed"
 
 class Employee(Base):
     __tablename__ = "employees"
@@ -95,6 +100,46 @@ class User(Base):
     )
 
 
+class Issue(Base):
+    __tablename__ = "issues"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    title: Mapped[str] = mapped_column(String(200), index=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    status: Mapped[IssueStatus] = mapped_column(
+        SQLAEnum(IssueStatus),
+        default=IssueStatus.OPEN
+    )
+
+    priority: Mapped[Priority] = mapped_column(
+        SQLAEnum(Priority),
+        default=Priority.MEDIUM
+    )
+
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        index=True
+    )
+
+    reporter_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"),
+        index=True
+    )
+
+    assigned_employee_id: Mapped[int | None] = mapped_column(
+        ForeignKey("employees.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=now_utc
+    )
+
+
 class Notification(Base):
     __tablename__ = "notifications"
 
@@ -115,6 +160,11 @@ class Notification(Base):
 
     related_project_id: Mapped[int | None] = mapped_column(
         ForeignKey("projects.id", ondelete="SET NULL"),
+        nullable=True
+    )
+
+    related_issue_id: Mapped[int | None] = mapped_column(
+        ForeignKey("issues.id", ondelete="SET NULL"),
         nullable=True
     )
 
