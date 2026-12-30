@@ -23,6 +23,12 @@ class Priority(str, Enum):
     MEDIUM = "Medium"
     HIGH = "High"
 
+class IssueSeverity(str, Enum):
+    CRITICAL = "Critical"
+    HIGH = "High"
+    MEDIUM = "Medium"
+    LOW = "Low"
+
 class IssueStatus(str, Enum):
     OPEN = "Open"
     IN_PROGRESS = "In Progress"
@@ -113,13 +119,20 @@ class Issue(Base):
         default=IssueStatus.OPEN
     )
 
-    priority: Mapped[Priority] = mapped_column(
-        SQLAEnum(Priority),
-        default=Priority.MEDIUM
+    priority: Mapped[IssueSeverity] = mapped_column(
+        SQLAEnum(IssueSeverity, name="issueseverity"),
+        default=IssueSeverity.MEDIUM
     )
 
     project_id: Mapped[int] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"),
+        index=True
+    )
+
+
+    task_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tasks.id", ondelete="SET NULL"),
+        nullable=True,
         index=True
     )
 

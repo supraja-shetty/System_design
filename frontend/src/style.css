@@ -2097,3 +2097,175 @@ td select{padding:7px;font-size:10px}
     grid-column: auto;
   }
 }
+
+/* =========================================
+   EMPLOYEE ISSUE MANAGEMENT
+========================================= */
+
+.employee-page .employee-tasks-section {
+  margin-top: 28px;
+  transition: box-shadow 0.25s ease;
+}
+
+.employee-page .employee-tasks-section:hover {
+  box-shadow: 0 10px 30px rgba(40, 65, 110, 0.08);
+}
+
+/* Issue form */
+
+.employee-page .employee-tasks-section form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 20px;
+}
+
+.employee-page .employee-tasks-section form label {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  color: #43536b;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.employee-page .employee-tasks-section form input,
+.employee-page .employee-tasks-section form textarea,
+.employee-page .employee-tasks-section form select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 1px solid #dfe6f0;
+  border-radius: 10px;
+  outline: none;
+  background: #f9fbfe;
+  color: #263650;
+  font-size: 13px;
+  font-family: inherit;
+  transition: all 0.2s ease;
+}
+
+.employee-page .employee-tasks-section form textarea {
+  min-height: 110px;
+  resize: vertical;
+}
+
+.employee-page .employee-tasks-section form input:focus,
+.employee-page .employee-tasks-section form textarea:focus,
+.employee-page .employee-tasks-section form select:focus {
+  border-color: #5279e5;
+  background: white;
+  box-shadow: 0 0 0 4px rgba(82, 121, 229, 0.10);
+}
+
+.employee-page .employee-tasks-section form input::placeholder,
+.employee-page .employee-tasks-section form textarea::placeholder {
+  color: #a4afbf;
+}
+
+/* Submit button */
+
+.employee-page .employee-tasks-section form button[type="submit"] {
+  grid-column: 1 / -1;
+  justify-self: start;
+  min-width: 160px;
+  padding: 12px 22px;
+  border: none;
+  border-radius: 10px;
+  background: linear-gradient(120deg, #3869e8, #7559dc);
+  color: white;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 5px 13px rgba(65, 91, 190, 0.18);
+  transition: all 0.2s ease;
+}
+
+.employee-page .employee-tasks-section form button[type="submit"]:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px rgba(65, 91, 190, 0.25);
+}
+
+.employee-page .employee-tasks-section form button[type="submit"]:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* Issue cards */
+
+.employee-page .employee-issue-card {
+  padding: 20px;
+  margin-top: 14px;
+  border: 1px solid #e7edf5;
+  border-radius: 13px;
+  background: #ffffff;
+  transition: all 0.2s ease;
+}
+
+.employee-page .employee-issue-card:hover {
+  border-color: #bdcdf4;
+  transform: translateY(-2px);
+  box-shadow: 0 7px 20px rgba(50, 80, 140, 0.07);
+}
+
+/* Form messages */
+
+.employee-page .employee-error,
+.employee-page .employee-notice {
+  grid-column: 1 / -1;
+}
+
+/* Responsive layout */
+
+@media (max-width: 700px) {
+  .employee-page .employee-tasks-section form {
+    grid-template-columns: 1fr;
+  }
+
+  .employee-page .employee-tasks-section {
+    padding: 18px;
+  }
+
+  .employee-page .employee-tasks-section form button[type="submit"] {
+    width: 100%;
+  }
+}
+/* Employee My Issues cards */
+
+.employee-page .employee-tasks-section .employee-task-list article.employee-task-card {
+  border-left: 4px solid #5279e5;
+  background: linear-gradient(135deg, #ffffff, #f8faff);
+  padding: 22px;
+  margin-bottom: 14px;
+  border-radius: 14px;
+  transition: all 0.25s ease;
+}
+
+.employee-page .employee-tasks-section .employee-task-list article.employee-task-card:hover {
+  transform: translateY(-3px);
+  border-left-color: #7658dc;
+  box-shadow: 0 10px 24px rgba(50, 75, 130, 0.10);
+}
+
+.employee-page .employee-tasks-section .employee-task-list article.employee-task-card h3 {
+  color: #253653;
+  font-size: 17px;
+  margin: 12px 0 8px;
+}
+
+.employee-page .employee-tasks-section .employee-task-list article.employee-task-card p {
+  color: #64748b;
+  line-height: 1.6;
+  margin-bottom: 12px;
+}
+
+.employee-page .employee-tasks-section .employee-task-list article.employee-task-card small {
+  display: inline-block;
+  margin: 7px 18px 0 0;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: #eef3fc;
+  color: #52647f;
+  font-size: 12px;
+}
