@@ -1069,6 +1069,9 @@ function EmployeeDashboard({ user, onLogout }) {
   const [activeFilter, setActiveFilter] = useState('All');
   const [expandedTask, setExpandedTask] = useState(null);
   const [showProfile, setShowProfile] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+const [unreadCount, setUnreadCount] = useState(0);
+const [showNotifications, setShowNotifications] = useState(false);
 const [currentPassword, setCurrentPassword] = useState('');
 const [newPassword, setNewPassword] = useState('');
 const [confirmPassword, setConfirmPassword] = useState('');
@@ -1131,8 +1134,22 @@ async function handleChangePassword(e) {
       setRefreshing(false);
     }
   }
+  async function loadNotifications() {
+  try {
+    const records = await api.notifications();
+    const count = await api.unreadNotificationCount();
 
-  useEffect(() => { loadMyTasks(); }, []);
+    setNotifications(Array.isArray(records) ? records : []);
+    setUnreadCount(count.unread_count || 0);
+  } catch (err) {
+    console.error('Could not load notifications:', err);
+  }
+}
+
+  useEffect(() => {
+  loadMyTasks();
+  loadNotifications();
+}, []);
 
   async function changeStatus(taskId, status) {
     setError('');
@@ -1233,15 +1250,29 @@ return (
         </div>
         <div className="employee-header-right">
           <div className="employee-header-right">
-  <div className="employee-user-chip">
-    <span className="employee-avatar">
-      {(user.name || user.username || 'E').charAt(0).toUpperCase()}
+ <div className="employee-user-chip">
+  <span className="employee-avatar">
+    {(user.name || user.username || 'E').charAt(0).toUpperCase()}
+  </span>
+  <span>
+    <small>Signed in as</small>
+    <b>{user.name || user.username}</b>
+  </span>
+</div>
+
+<button
+  type="button"
+  className="notification-bell"
+  onClick={() => setShowNotifications(!showNotifications)}
+  title="Notifications"
+>
+  🔔
+  {unreadCount > 0 && (
+    <span className="notification-badge">
+      {unreadCount}
     </span>
-    <span>
-      <small>Signed in as</small>
-      <b>{user.name || user.username}</b>
-    </span>
-  </div>
+  )}
+</button>
 
   <button
     className="employee-logout"
@@ -1261,6 +1292,65 @@ return (
 </div>
         </div>
       </header>
+      {showNotifications && (
+        <div className="notification-panel">
+          <div className="notification-panel-header">
+            <h3>Notifications</h3>
+
+            {unreadCount > 0 && (
+              <button
+                type="button"
+                onClick={async () => {
+                  await api.markAllNotificationsRead();
+                  loadNotifications();
+                }}
+              >
+                Mark all as read
+              </button>
+            )}
+          </div>
+
+          {notifications.length === 0 ? (
+            <p className="notification-empty">No notifications yet.</p>
+          ) : (
+            notifications.map((notification) => (
+              <div
+                key={notification.id}
+                className={`notification-item ${notification.is_read ? '' : 'unread'}`}
+              >
+                <p>{notification.message}</p>
+                <small>
+                  {new Date(notification.created_at).toLocaleString()}
+                </small>
+
+                <div className="notification-actions">
+                  {!notification.is_read && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await api.markNotificationRead(notification.id);
+                        loadNotifications();
+                      }}
+                    >
+                      Mark as read
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await api.deleteNotification(notification.id);
+                      loadNotifications();
+                    }}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
 
       <main className="employee-main">
         

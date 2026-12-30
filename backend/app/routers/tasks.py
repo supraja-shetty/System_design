@@ -5,7 +5,15 @@ from sqlalchemy import case
 
 from ..database import get_db
 from ..auth import get_current_user, require_admin
-from ..models import Task, Project, Employee, TaskStatus, Priority, User
+from ..models import (
+    Task,
+    Project,
+    Employee,
+    TaskStatus,
+    Priority,
+    User,
+    Notification
+)
 from ..schemas import TaskCreate, TaskUpdate, TaskOut
 
 
@@ -27,6 +35,37 @@ def serialize(task: Task):
     )
 
 
+# Create a notification for an employee
+def notify_employee(db: Session, employee_id: int, message: str, notification_type: str, task_id: int):
+    employee_user = db.query(User).filter(
+        User.employee_id == employee_id,
+        User.role == "employee"
+    ).first()
+
+    if employee_user:
+        notification = Notification(
+            user_id=employee_user.id,
+            message=message,
+            notification_type=notification_type,
+            related_task_id=task_id
+        )
+        db.add(notification)
+
+
+# Notify all administrators
+def notify_admins(db: Session, message: str, notification_type: str, task_id: int):
+    admins = db.query(User).filter(User.role == "admin").all()
+
+    for admin in admins:
+        notification = Notification(
+            user_id=admin.id,
+            message=message,
+            notification_type=notification_type,
+            related_task_id=task_id
+        )
+        db.add(notification)
+
+
 @router.post(
     "",
     status_code=201,
@@ -44,6 +83,17 @@ def create_task(payload: TaskCreate, db: Session = Depends(get_db)):
     task = Task(**payload.model_dump())
 
     db.add(task)
+    db.flush()
+
+    if task.employee_id is not None:
+        notify_employee(
+            db,
+            task.employee_id,
+            f"New task assigned to you: {task.title}",
+            "task_assigned",
+            task.id
+        )
+
     db.commit()
     db.refresh(task)
 
@@ -80,7 +130,6 @@ def list_tasks(
         joinedload(Task.assignee)
     )
 
-    # Employees can see only their assigned tasks.
     if user.role == "employee":
         query = query.filter(Task.employee_id == user.employee_id)
 
@@ -134,9 +183,11 @@ def update_task(
     if not task:
         raise HTTPException(404, "Task not found")
 
+    old_status = task.status
+    old_employee_id = task.employee_id
+
     data = payload.model_dump(exclude_unset=True)
 
-    # Employees can update only their own task status.
     if user.role == "employee":
 
         if task.employee_id != user.employee_id:
@@ -154,6 +205,41 @@ def update_task(
 
     for key, value in data.items():
         setattr(task, key, value)
+
+    # Notify the newly assigned employee
+    if (
+        "employee_id" in data
+        and task.employee_id is not None
+        and task.employee_id != old_employee_id
+    ):
+        notify_employee(
+            db,
+            task.employee_id,
+            f"A task has been assigned to you: {task.title}",
+            "task_assigned",
+            task.id
+        )
+
+    # Notify administrators when an employee changes task status
+    if "status" in data and task.status != old_status:
+
+        if user.role == "employee":
+            notify_admins(
+                db,
+                f"{user.username} changed the status of '{task.title}' to {task.status.value}.",
+                "task_status_changed",
+                task.id
+            )
+
+        # Notify the assigned employee when an administrator changes status
+        elif task.employee_id is not None:
+            notify_employee(
+                db,
+                task.employee_id,
+                f"Task '{task.title}' status changed to {task.status.value}.",
+                "task_status_changed",
+                task.id
+            )
 
     db.commit()
 
@@ -182,6 +268,7 @@ def delete_task(task_id: int, db: Session = Depends(get_db)):
     db.commit()
 
     return {"message": "Task deleted"}
+
 
 
 

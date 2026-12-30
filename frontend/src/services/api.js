@@ -111,6 +111,28 @@ export const api = {
       body: JSON.stringify(data)
     }),
 
-  deleteTask: (id) =>
-    apiRequest(`/tasks/${id}`, { method: 'DELETE' })
+    deleteTask: (id) =>
+    apiRequest(`/tasks/${id}`, { method: 'DELETE' }),
+
+  // Notifications
+  notifications: () =>
+    apiRequest('/notifications'),
+
+  unreadNotificationCount: () =>
+    apiRequest('/notifications/unread-count'),
+
+  markNotificationRead: (id) =>
+    apiRequest(`/notifications/${id}/read`, {
+      method: 'PUT'
+    }),
+
+  markAllNotificationsRead: () =>
+    apiRequest('/notifications/read-all', {
+      method: 'PUT'
+    }),
+
+  deleteNotification: (id) =>
+    apiRequest(`/notifications/${id}`, {
+      method: 'DELETE'
+    })
 };

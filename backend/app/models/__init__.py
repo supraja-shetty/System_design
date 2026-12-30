@@ -1,4 +1,3 @@
-
 from .models import (
     Employee,
     Project,
@@ -7,4 +6,5 @@ from .models import (
     Priority,
     User,
     LoginSession,
+    Notification,
 )

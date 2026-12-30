@@ -3,8 +3,9 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .database import Base, engine
+from .models import models
 from .auth import create_first_admin, require_admin
-from .routers import projects, tasks, employees, dashboard, auth
+from .routers import projects, tasks, employees, dashboard, auth, notifications
 
 
 # Run database initialization and admin creation during application startup
@@ -40,6 +41,7 @@ admin_only = [Depends(require_admin)]
 
 # Register API routes for different application modules
 app.include_router(auth.router)
+app.include_router(notifications.router)
 app.include_router(projects.router, dependencies=admin_only)
 app.include_router(tasks.router)
 app.include_router(employees.router, dependencies=admin_only)
