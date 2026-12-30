@@ -7,7 +7,10 @@ from .models import (
     Issue,
     IssueStatus,
     IssueSeverity,
+    IssueComment,
+    IssueActivity,
     User,
     LoginSession,
     Notification,
+    Attachment,
 )

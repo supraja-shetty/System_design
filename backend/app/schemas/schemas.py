@@ -1,12 +1,10 @@
-# Import datetime, Pydantic validation tools and database model enums
+
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from ..models import TaskStatus, Priority, IssueStatus, IssueSeverity
 
 
-# Employee creation schema with name validation
-
-# Employee creation schema
+# Employee schemas
 class EmployeeCreate(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     email: str | None = None
@@ -21,7 +19,6 @@ class EmployeeCreate(BaseModel):
         return value
 
 
-# Employee response schema
 class EmployeeOut(BaseModel):
     id: int
     name: str
@@ -30,8 +27,7 @@ class EmployeeOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-
-# Project creation schema with name and description
+# Project schemas
 class ProjectCreate(BaseModel):
     name: str = Field(min_length=1, max_length=160)
     description: str | None = None
@@ -45,7 +41,6 @@ class ProjectCreate(BaseModel):
         return value
 
 
-# Project update schema allowing selected fields to be updated
 class ProjectUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=160)
     description: str | None = None
@@ -61,16 +56,19 @@ class ProjectUpdate(BaseModel):
         return value
 
 
-# Project response schema containing project details
 class ProjectOut(BaseModel):
     id: int
     name: str
     description: str | None
     created_at: datetime
+    is_archived: bool
+    archived_at: datetime | None
+    archived_by: int | None
+
     model_config = ConfigDict(from_attributes=True)
 
 
-# Task creation schema with project, employee, status and priority details
+# Task schemas
 class TaskCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     description: str | None = None
@@ -88,7 +86,6 @@ class TaskCreate(BaseModel):
         return value
 
 
-# Task update schema allowing task details to be modified
 class TaskUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = None
@@ -107,7 +104,6 @@ class TaskUpdate(BaseModel):
         return value
 
 
-# Task response schema containing complete task and related names
 class TaskOut(BaseModel):
     id: int
     title: str
@@ -121,7 +117,7 @@ class TaskOut(BaseModel):
     employee_name: str | None
 
 
-# Issue creation schema
+# Issue schemas
 class IssueCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     description: str | None = None
@@ -130,7 +126,7 @@ class IssueCreate(BaseModel):
     assigned_employee_id: int | None = None
     priority: IssueSeverity = IssueSeverity.MEDIUM
 
-# Issue update schema
+
 class IssueUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = None
@@ -140,7 +136,6 @@ class IssueUpdate(BaseModel):
     priority: IssueSeverity | None = None
 
 
-# Issue response schema
 class IssueOut(BaseModel):
     id: int
     title: str
@@ -152,4 +147,43 @@ class IssueOut(BaseModel):
     reporter_id: int
     assigned_employee_id: int | None
     created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+# Issue comment schemas
+class IssueCommentCreate(BaseModel):
+    comment: str = Field(min_length=1, max_length=5000)
+
+    @field_validator("comment")
+    @classmethod
+    def clean_comment(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("Comment cannot be empty")
+        return value
+
+
+class IssueCommentOut(BaseModel):
+    id: int
+    issue_id: int
+    user_id: int
+    comment: str
+    created_at: datetime
+    username: str | None = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+# Issue activity history schema
+class IssueActivityOut(BaseModel):
+    id: int
+    issue_id: int
+    user_id: int | None
+    action: str
+    description: str
+    created_at: datetime
+    username: str | None = None
+
     model_config = ConfigDict(from_attributes=True)

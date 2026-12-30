@@ -6,7 +6,16 @@ from .database import Base, engine
 from .models import models
 from sqlalchemy import text
 from .auth import create_first_admin, require_admin
-from .routers import projects, tasks, employees, dashboard, auth, notifications, issues
+from .routers import (
+    projects,
+    tasks,
+    employees,
+    dashboard,
+    auth,
+    notifications,
+    issues,
+    attachments
+)
 
 
 # Run database initialization and admin creation during application startup
@@ -81,6 +90,7 @@ admin_only = [Depends(require_admin)]
 app.include_router(auth.router)
 app.include_router(notifications.router)
 app.include_router(issues.router)
+app.include_router(attachments.router)
 app.include_router(projects.router, dependencies=admin_only)
 app.include_router(tasks.router)
 app.include_router(employees.router, dependencies=admin_only)
