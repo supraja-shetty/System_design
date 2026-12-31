@@ -1,6 +1,8 @@
-# Project & Task Management System
+# WorkBoard – Project & Task Management System
 
-A full-stack Project & Task Management application that helps teams organise projects, assign tasks to employees, track progress, and monitor team workload through a dashboard.
+A full-stack Project and Task Management System designed to help organizations manage projects, assign tasks, coordinate employees, track issues, and monitor work progress through role-based dashboards.
+
+The application provides separate Admin and Employee experiences with centralized project, task, employee, and issue management.
 
 ## Technology Stack
 
@@ -8,196 +10,227 @@ A full-stack Project & Task Management application that helps teams organise pro
 |---|---|
 | Programming Language | Python |
 | Backend | FastAPI |
-| Frontend | React + Vite |
-| Database (Local) | SQLAlchemy |
-| Database (Docker) | PostgreSQL |
+| Frontend | React.js, Vite |
+| Database | PostgreSQL |
 | ORM | SQLAlchemy |
 | API Documentation | Swagger UI |
 | Testing | Pytest |
-| Containerization | Docker and Docker Compose |
+| Containerization | Docker, Docker Compose |
 | Web Server | Nginx |
-| Version Control | Git and GitHub |
-| Deployment | Nutanix AHV Ubuntu VM |
+| Version Control | Git, GitHub |
+| Deployment | Nutanix AHV – Ubuntu VM |
 
-**Python versions:** Python 3.13 for local development; Python 3.12 in the backend Docker image.
+**Python versions:** Python 3.13 for local development and Python 3.12 in the backend Docker image.
 
 ## Features
 
-### 1. Project Management
-- Create and view projects.
-- Open projects to view their details and associated tasks.
-- Update project information.
-- Delete projects.
+### 1. User Authentication and Role Management
+- User login and authentication.
+- Separate Admin and Employee roles.
+- Role-based access to application modules.
+- Employee accounts linked with employee records.
+- Session-based authentication.
+- Password verification and password management.
 
-### 2. Task Management
-- Create tasks under a particular project.
+### 2. Project Management
+- Create, view, update, and delete projects.
+- View detailed project information.
+- Organize projects and their associated tasks.
+- Manage project team information.
+- View active projects.
+- Archive completed or inactive projects.
+- View archived projects separately.
+
+### 3. Task Management
+- Create tasks under specific projects.
 - Assign tasks to employees.
-- Update task details.
-- Change task status: Todo, In Progress, and Completed.
+- Update task information.
 - Set task priorities: Low, Medium, and High.
+- Manage task statuses: Todo, In Progress, and Completed.
 - Delete tasks.
+- View assigned and project-related tasks.
 
-### 3. Search, Filtering and Sorting
+### 4. Employee Management
+- Create and manage employee records.
+- View employee information.
+- Assign tasks to employees.
+- Monitor employee task assignments.
+- View employee-related project information.
+
+### 5. Dashboard
+- Display project and task statistics.
+- View completed, pending, and in-progress tasks.
+- Monitor task status distribution.
+- View employee task distribution.
+- Display project and team-related information.
+
+### 6. Employee Dashboard
+- Employee-specific dashboard.
+- View assigned tasks.
+- Monitor task progress.
+- Access relevant project information.
+- View and manage assigned work.
+- Access the My Issues section.
+
+### 7. Issue Management
+- Report and track issues.
+- View issues reported by or assigned to employees.
+- Manage issue information and status.
+- View issue details.
+- Add comments to issues.
+- Track issue activity history.
+- Support issue attachments.
+- Organize and monitor issues within the project workspace.
+
+### 8. Search, Filtering and Sorting
 - Search tasks by title or description.
 - Filter tasks by status.
 - Filter tasks by assigned employee.
 - Sort tasks by creation date.
 - Sort tasks by priority.
+- Search and filter relevant project and issue information.
 
-### 4. Dashboard
-- Total number of projects.
-- Total number of tasks.
-- Completed tasks.
-- Pending tasks.
-- In-progress tasks.
-- Task status distribution.
-- Employee task distribution.
+### 9. Git and Version Control
+- Manage source code using Git and GitHub.
+- Use feature branches for development.
+- Create and merge pull requests.
+- Maintain commit history.
+- Collaborate through structured version control workflows.
 
 ## Project Folder Structure
 
 ```text
-project-management-system/
+System Design/
 │
-├── backend/                       # Backend application
+├── backend/
+│   ├── app/
+│   │   ├── main.py
+│   │   ├── database.py
+│   │   ├── models/
+│   │   ├── schemas/
+│   │   └── routers/
+│   │       ├── auth.py
+│   │       ├── projects.py
+│   │       ├── tasks.py
+│   │       ├── employees.py
+│   │       ├── issues.py
+│   │       └── dashboard.py
 │   │
-│   ├── app/                       # Main backend source code
-│   │   ├── main.py                # Starts the FastAPI application
-│   │   ├── database.py            # Handles database connection
-│   │   │
-│   │   ├── models/                # Defines database tables
-│   │   │
-│   │   ├── schemas/               # Validates API request and response data
-│   │   │
-│   │   └── routers/               # Contains API endpoints
-│   │       ├── projects.py        # Manages project operations
-│   │       ├── tasks.py           # Manages task operations
-│   │       ├── employees.py       # Manages employee operations
-│   │       └── dashboard.py       # Provides dashboard information
-│   │
-│   ├── tests/                     # Contains automated test cases
-│   ├── requirements.txt           # Lists Python dependencies
-│   └── Dockerfile                 # Builds the backend Docker image
+│   ├── tests/
+│   ├── requirements.txt
+│   └── Dockerfile
 │
-├── frontend/                      # Frontend application
+├── frontend/
+│   ├── src/
+│   │   ├── services/
+│   │   ├── App.jsx
+│   │   ├── main.jsx
+│   │   └── style.css
 │   │
-│   ├── src/                       # React source code
-│   │   ├── services/              # Handles API communication
-│   │   ├── App.jsx                # Main application component
-│   │   ├── main.jsx               # Entry point of React application
-│   │   └── style.css              # Contains application styles
-│   │
-│   ├── Dockerfile                 # Builds the frontend Docker image
-│   ├── nginx.conf                 # Configures the Nginx web server
-│   └── package.json               # Lists frontend dependencies and scripts
+│   ├── Dockerfile
+│   ├── nginx.conf
+│   └── package.json
 │
-├── docker-compose.yml             # Runs frontend, backend and database services
-├── .env.example                   # Sample environment configuration
-├── .gitignore                     # Specifies files ignored by Git
-└── README.md                      # Project documentation
+├── docker-compose.yml
+├── .env.example
+├── .gitignore
+└── README.md
 ```
 
-### Folder and File Descriptions
+*Note: This is the documented high-level structure. Additional files and modules may exist in the repository.*
 
-**Backend**
-- `app/` – Contains the main backend application code.
-- `main.py` – Initializes the FastAPI application and registers routers.
-- `database.py` – Establishes and manages database connections.
-- `models/` – Defines the database tables and their relationships.
-- `schemas/` – Validates incoming data and structures API responses.
-- `routers/` – Organizes API endpoints based on application functionality.
-- `projects.py` – Handles creating, viewing, updating and deleting projects.
-- `tasks.py` – Handles creating, assigning, viewing and updating tasks.
-- `employees.py` – Handles employee information and management.
-- `dashboard.py` – Provides project and task summary information.
-- `tests/` – Contains automated tests for backend functionality.
-- `requirements.txt` – Lists the Python packages required by the backend.
-- `Dockerfile` – Contains instructions to build the backend Docker image.
-
-**Frontend**
-- `src/` – Contains the React application source code.
-- `services/` – Handles communication with backend APIs.
-- `App.jsx` – Manages the main application interface and pages.
-- `main.jsx` – Renders the React application in the browser.
-- `style.css` – Defines the application's appearance and layout.
-- `Dockerfile` – Contains instructions to build the frontend Docker image.
-- `nginx.conf` – Configures Nginx to serve the frontend application.
-- `package.json` – Contains frontend dependencies and scripts.
-
-**Root-Level Files**
-- `docker-compose.yml` – Manages and runs the application services using Docker Compose.
-- `.env.example` – Provides a template for environment variables.
-- `.gitignore` – Excludes unnecessary and sensitive files from Git.
-- `README.md` – Provides project details, features, technologies and setup instructions.
 ## Database Design
 
-The application uses three main entities:
+The application uses **PostgreSQL** as its relational database for local development and Docker deployment.
 
-- **Project:** Stores project information.
-- **Employee:** Stores employee information.
-- **Task:** Stores task details, status, priority, project association, and optional employee assignment.
+SQLAlchemy is used as the ORM to interact with the database.
 
-### Relationships
+The main database entities include:
 
-- One Project can have multiple Tasks.
-- One Employee can be assigned multiple Tasks.
-- Each Task belongs to one Project.
-- A Task can optionally be assigned to an Employee.
-- Deleting a Project cascades deletion to its associated Tasks.
+- **Users:** Stores login credentials, roles, and employee associations.
+- **Employees:** Stores employee information.
+- **Projects:** Stores project details and project-related information.
+- **Tasks:** Stores task details, status, priority, project association, and employee assignment.
+- **Issues:** Stores reported issues and their related information.
+- **Issue Comments:** Stores comments associated with issues.
+- **Issue Activities:** Maintains issue activity history.
+- **Attachments:** Stores attachment metadata and associations.
+- **Notifications:** Stores application notifications.
+- **Login Sessions:** Maintains authenticated user sessions.
 
-SQLite is used for local development, while PostgreSQL is used for Docker deployment.
+### Database Relationships
+
+- One project can have multiple tasks.
+- One employee can be assigned multiple tasks.
+- Each task belongs to a project.
+- A task can optionally be assigned to an employee.
+- Users can be associated with employee records.
+- Issues can have multiple comments and activity records.
+- Issue attachments are associated with their relevant records.
 
 ## Running Locally on Windows
 
 ### Prerequisites
-
 - Python 3.13
 - Node.js and npm
+- PostgreSQL
 - VS Code
 
 ### 1. Backend Setup
 
-Open the project folder in VS Code.
-
-Open a terminal and run these commands separately:
+Open PowerShell in the project directory:
 
 ```powershell
 cd backend
+
 py -3.13 -m venv .venv
+
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+
 .\.venv\Scripts\Activate.ps1
+
 python -m pip install --upgrade pip
+
 python -m pip install -r requirements.txt
+```
+
+Configure the PostgreSQL database connection using the environment variable expected by the backend.
+
+Start the backend:
+
+```powershell
 python -m uvicorn app.main:app --reload
 ```
 
-If PowerShell blocks virtual environment activation, run:
+API documentation:
 
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-```
-
-Open the API documentation:
-
+```text
 http://127.0.0.1:8000/docs
-
-The local backend uses SQLite and creates its database in the backend directory.
+```
 
 ### 2. Frontend Setup
 
-Open a second terminal:
+Open another PowerShell terminal:
 
 ```powershell
 cd frontend
+
 npm.cmd install
+
 npm.cmd run dev
 ```
 
-Open the URL displayed by Vite, normally:
+Open the frontend:
 
+```text
 http://localhost:5173
+```
+
+Ensure the Vite API proxy points to the backend server being used.
 
 ### 3. Run Tests
 
-Open a terminal in the backend directory with the virtual environment activated:
+From the backend directory with the virtual environment activated:
 
 ```powershell
 $env:PYTHONPATH="."
@@ -207,58 +240,59 @@ python -m pytest
 ## Docker Deployment
 
 ### Prerequisites
-
-- Docker Desktop on Windows or Docker Engine on Ubuntu.
+- Docker Desktop or Docker Engine.
 - Docker Compose.
 
 ### Configuration
 
-Copy `.env.example` to `.env` and configure a strong PostgreSQL password.
+Create a `.env` file using `.env.example` and configure the PostgreSQL credentials and required application environment variables.
 
-Do not commit `.env` to Git.
+Do not commit `.env` to GitHub.
 
 ### Build and Start
 
-Run from the project root:
+From the project root:
 
 ```bash
 docker compose up --build -d
 ```
 
-Check the running containers:
+Check running containers:
 
 ```bash
 docker compose ps
 ```
 
-View application logs:
+View logs:
 
 ```bash
 docker compose logs
 ```
 
-Open the application:
+Access the application:
 
+```text
 http://localhost
+```
 
 The Docker deployment uses PostgreSQL, FastAPI, React, and Nginx.
 
 ## Nutanix Ubuntu VM Deployment
 
-The application was deployed on an Ubuntu virtual machine running on Nutanix AHV.
+The application is deployed on an Ubuntu virtual machine running on Nutanix AHV.
 
-### Deployment Steps
+### Deployment Activities
+- Installed and configured Docker Engine.
+- Configured Docker Compose.
+- Transferred project files from Windows to Ubuntu.
+- Configured environment variables.
+- Validated Docker Compose configuration.
+- Built and deployed the application containers.
+- Verified frontend and backend services.
+- Verified PostgreSQL database health.
+- Tested application connectivity.
 
-1. Installed and configured Docker Engine.
-2. Installed Docker Compose.
-3. Transferred the project from Windows to Ubuntu using SCP.
-4. Extracted the project archive on Ubuntu.
-5. Created the `.env` configuration file.
-6. Validated the Docker Compose configuration.
-7. Built and started the application containers.
-8. Verified the running containers and database health.
-
-Start the application on Ubuntu:
+### Start the Application
 
 ```bash
 docker compose up --build -d
@@ -272,40 +306,46 @@ docker compose ps
 
 Access the deployed application:
 
+```text
 http://172.16.8.39
+```
 
-The VM must be reachable from the client network, and inbound TCP port 80 must be allowed.
+The VM must be reachable from the client network, and the required inbound ports must be allowed.
 
-## API Endpoints
+## API Documentation
 
-| Module | Methods | Endpoint |
-|---|---|---|
-| Projects | GET, POST | `/api/projects` |
-| Project Details | GET, PUT, DELETE | `/api/projects/{project_id}` |
-| Tasks | GET, POST | `/api/tasks` |
-| Task Details | PUT, DELETE | `/api/tasks/{task_id}` |
-| Employees | GET, POST | `/api/employees` |
-| Dashboard | GET | `/api/dashboard` |
-| Health Check | GET | `/api/health` |
+The backend provides REST APIs through FastAPI.
 
-Interactive API documentation is available through Swagger UI at `/docs` when the backend documentation route is exposed.
+Interactive API documentation is available at:
+
+```text
+http://127.0.0.1:8000/docs
+```
+
+The API modules cover authentication, projects, tasks, employees, issues, and dashboard operations.
 
 ## Testing
 
-The backend was tested using Pytest.
+The backend is tested using Pytest.
 
-The main automated tests cover API functionality. Additional manual testing was performed through Swagger UI and the React frontend.
+Testing includes:
+- Backend API functionality.
+- Project and task operations.
+- Authentication and access control.
+- Manual API verification through Swagger UI.
+- Frontend functionality and integration testing.
 
 ## Future Improvements
 
-- User authentication and role-based authorization.
+- Advanced reporting and analytics.
+- Email notifications.
+- Enhanced role-based permissions.
 - Database migrations using Alembic.
-- Pagination for large project and task lists.
-- Audit logs and activity tracking.
-- Automated backups.
-- HTTPS and improved security.
+- Pagination for large datasets.
+- Automated database backups.
+- HTTPS and additional security improvements.
 - Expanded automated test coverage.
 
 ## Conclusion
 
-This project demonstrates full-stack application development, REST API design, relational database management, automated testing, Docker containerization, and deployment on a Nutanix Ubuntu virtual machine.
+WorkBoard demonstrates full-stack application development using React, FastAPI, and PostgreSQL. It incorporates project and task management, employee management, authentication, issue tracking, REST API integration, Docker containerization, GitHub version control, and deployment on a Nutanix AHV Ubuntu virtual machine.
