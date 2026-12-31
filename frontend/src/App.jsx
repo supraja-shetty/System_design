@@ -189,16 +189,19 @@ const [submittingComment, setSubmittingComment] = useState(false);
   });
 
   function navigateToPage(pageName) {
-    const pages = {
-      Dashboard: '/dashboard',
-      Projects: '/projects',
-      Employees: '/employees',
-      Tasks: '/tasks',
-      Issues: '/issues'
-    };
+  const pages = {
+    Dashboard: '/dashboard',
+    Projects: '/projects',
+    Employees: '/employees',
+    Tasks: '/tasks',
+    Issues: '/issues'
+  };
 
-    window.location.href = pages[pageName];
+  if (pages[pageName]) {
+    window.history.pushState({}, '', pages[pageName]);
+    setPage(pageName);
   }
+}
 
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
